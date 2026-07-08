@@ -1,2 +1,2 @@
 # WHU-PSPA-ZGZJ
-武汉大学政治与公共管理学院学生自建的学习生活信息中枢，提供课程资源、老师评价、发展指导和生活指南。（网站建设持续更新中）A student-run hub for academic and campus life information at Wuhan University’s School of Politics and Public Administration, providing course resources, faculty reviews, career guidance, and lifestyle tips.
+武汉大学政治与公共管理学院学生自建的学习生活信息中枢，主要为学院本科生（后续会努力构建研究生模块）提供课程资源、老师评价、发展指导和生活指南。（网站建设持续更新中）A student-run hub for academic and campus life information at Wuhan University’s School of Politics and Public Administration, primarily providing undergraduate students (with plans to develop a graduate student section in the future) with course resources, faculty evaluations, career guidance, and lifestyle tips. (The website is currently under continuous development.)
