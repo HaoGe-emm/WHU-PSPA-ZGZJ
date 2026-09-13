@@ -1,0 +1,140 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { getCourses, getTeachers, getResources, getTips, getGuides } from '../lib/data';
+
+export const prerender = false;
+
+const q = (Astro.url.searchParams.get('q') ?? '').trim();
+const kw = q.toLowerCase();
+
+const [courses, teachers, resources, tips, guides] = await Promise.all([
+  getCourses(),
+  getTeachers(),
+  getResources(),
+  getTips(),
+  getGuides(),
+]);
+
+const match = (...fields: (string | undefined)[]) => fields.some((f) => (f ?? '').toLowerCase().includes(kw));
+
+const courseHits = kw ? courses.filter((c) => match(c.name, c.code, c.textbook, c.category)) : [];
+const teacherHits = kw ? teachers.filter((t) => match(t.name, t.research, t.intro)) : [];
+const resourceHits = kw ? resources.filter((r) => match(r.title, r.description, r.uploader_name)) : [];
+const tipHits = kw ? tips.filter((t) => match(t.title, t.content, t.location)) : [];
+const guideHits = kw ? guides.filter((g) => match(g.title, g.description, g.uploader_name)) : [];
+
+const total = courseHits.length + teacherHits.length + resourceHits.length + tipHits.length + guideHits.length;
+---
+
+<Layout title={`搜索：${q || '全部'}`} module="search">
+  <form action="/search" method="get" class="mb-5 flex gap-2">
+    <input name="q" value={q} class="input" placeholder="搜索课程 / 老师 / 资源 / 发展指导 / Tips" />
+    <button class="btn-primary" type="submit">搜索</button>
+  </form>
+
+  {!kw && <p class="muted">输入关键词开始搜索。</p>}
+  {kw && <p class="muted mb-4">「{q}」共找到 {total} 条结果</p>}
+
+  {kw && courseHits.length > 0 && (
+    <section class="card mb-4 p-4">
+      <h2 class="section-title mb-2">课程（{courseHits.length}）</h2>
+      <ul class="divide-y divide-slate-100">
+        {courseHits.map((c) => (
+          <li class="py-2">
+            <a href={`/courses/${c.id}`} class="font-medium text-slate-900 hover:text-brand-700">{c.name}</a>
+            <span class="muted"> · {c.category}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )}
+
+  {kw && teacherHits.length > 0 && (
+    <section class="card mb-4 p-4">
+      <h2 class="section-title mb-2">教师（{teacherHits.length}）</h2>
+      <ul class="divide-y divide-slate-100">
+        {teacherHits.map((t) => (
+          <li class="py-2">
+            <a href={`/teachers/${t.id}`} class="font-medium text-slate-900 hover:text-brand-700">{t.name}</a>
+            <span class="muted"> · {t.title} · {t.research}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )}
+
+  {kw && resourceHits.length > 0 && (
+    <section class="card mb-4 p-4">
+      <h2 class="section-title mb-2">资源（{resourceHits.length}）</h2>
+      <ul class="divide-y divide-slate-100">
+        {resourceHits.map((r) => (
+          <li class="py-2">
+            <span class="chip bg-brand-50 text-brand-700">{r.type}</span>
+            <a href={r.file_url} target="_blank" class="ml-1 font-medium text-slate-900 hover:text-brand-700">{r.title}</a>
+            <span class="muted"> · {r.course_name} · {r.uploader_name}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )}
+
+  {kw && guideHits.length > 0 && (
+    <section class="card mb-4 p-4">
+      <h2 class="section-title mb-2">发展指导（{guideHits.length}）</h2>
+      <ul class="divide-y divide-slate-100">
+        {guideHits.map((g) => (
+          <li class="py-2">
+            <a href={`/guide?category=${encodeURIComponent(g.category)}`} class="font-medium text-slate-900 hover:text-brand-700">{g.title}</a>
+            <span class="muted"> · {g.category}{g.subcategory ? ` · ${g.subcategory}` : ''} · {g.uploader_name}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )}
+
+  {kw && tipHits.length > 0 && (
+    <section class="card mb-4 p-4">
+      <h2 class="section-title mb-2">生活 Tips（{tipHits.length}）</h2>
+      <ul class="divide-y divide-slate-100">
+        {tipHits.map((t) => (
+          <li class="py-2">
+            <a href={`/tips?category=${encodeURIComponent(t.category)}`} class="font-medium text-slate-900 hover:text-brand-700">{t.title}</a>
+            <span class="muted"> · {t.category} · {t.location}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )}
+
+  {kw && total === 0 && <p class="muted py-10 text-center">没有找到相关内容，换个关键词试试~</p>}
+
+  <!-- Pagefind 全文检索（构建后生效） -->
+  <section id="pagefind-results" class="card hidden p-4">
+    <h2 class="section-title mb-2">全文检索结果</h2>
+    <ul id="pf-list" class="divide-y divide-slate-100"></ul>
+  </section>
+
+  <script is:inline define:vars={{ q }}>
+    (async function () {
+      if (!q) return;
+      try {
+        const pf = await import('/pagefind/pagefind.js');
+        await pf.init();
+        const res = await pf.search(q);
+        if (!res || !res.results || !res.results.length) return;
+        const items = await Promise.all(res.results.slice(0, 10).map((r) => r.data()));
+        const box = document.getElementById('pagefind-results');
+        const list = document.getElementById('pf-list');
+        items.forEach((it) => {
+          const li = document.createElement('li');
+          li.className = 'py-2';
+          li.innerHTML = `<a class="font-medium text-slate-900 hover:text-brand-700" href="${it.url}">${it.meta?.title || it.url}</a><p class="muted">${(it.excerpt || '').replace(/<[^>]+>/g, '')}</p>`;
+          list.appendChild(li);
+        });
+        box.classList.remove('hidden');
+      } catch (e) {
+        // dev 模式或未生成索引时忽略
+      }
+    })();
+  </script>
+</Layout>

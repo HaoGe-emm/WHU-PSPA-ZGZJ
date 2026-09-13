@@ -1,0 +1,199 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { isDemo } from '../lib/data';
+
+export const prerender = false;
+---
+
+<Layout title="我的" module="home">
+  <h1 class="text-xl font-bold text-slate-900">我的</h1>
+  <p class="muted mb-4">本站无需注册登录。你在这台设备提交的内容会记录在这里，可随时编辑或删除；换设备或清除浏览器数据后将无法再操作（内容仍然保留）。</p>
+
+  <div class="grid gap-4 sm:grid-cols-2">
+    <section class="card p-4">
+      <h2 class="section-title mb-2">我提交的评价</h2>
+      <ul id="my-evals" class="space-y-2 text-sm"></ul>
+    </section>
+
+    <section class="card p-4">
+      <h2 class="section-title mb-2">我分享的资源</h2>
+      <ul id="my-resources" class="space-y-2 text-sm"></ul>
+    </section>
+
+    <section class="card p-4">
+      <h2 class="section-title mb-2">我投稿的 Tips</h2>
+      <ul id="my-tips" class="space-y-2 text-sm"></ul>
+    </section>
+
+    <section class="card p-4">
+      <h2 class="section-title mb-2">我的提问</h2>
+      <ul id="my-questions" class="space-y-2 text-sm"></ul>
+    </section>
+  </div>
+
+  <section class="card mt-4 p-4" id="activity-card" data-demo={isDemo() ? '1' : ''}>
+    <div class="flex flex-wrap items-center gap-2">
+      <h2 class="section-title">我收到的回复与点赞</h2>
+      <span id="activity-demo-tag" class="chip hidden bg-amber-50 text-amber-700">演示数据</span>
+      <button id="activity-refresh" type="button" class="btn-ghost ml-auto px-2.5 py-1 text-xs">刷新</button>
+    </div>
+    <p class="muted mb-3">汇总你在这台设备提交的回答 / 回复所收到的点赞数和回复；回复内容也可在此查看。换设备或清除浏览器数据后不再显示。</p>
+    <div class="grid gap-4 sm:grid-cols-2">
+      <div>
+        <h3 class="mb-2 text-sm font-semibold text-slate-700">我的回答</h3>
+        <ul id="my-answer-activity" class="space-y-2 text-sm"></ul>
+      </div>
+      <div>
+        <h3 class="mb-2 text-sm font-semibold text-slate-700">我的回复</h3>
+        <ul id="my-reply-activity" class="space-y-2 text-sm"></ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="card mt-4 p-4">
+    <h2 class="section-title mb-2">快捷入口</h2>
+    <div class="flex flex-wrap gap-2">
+      <a href="/courses" class="btn-ghost">查课程</a>
+      <a href="/resources/upload" class="btn-ghost">传资料</a>
+      <a href="/ask" class="btn-ghost">提问题</a>
+      <a href="/tips" class="btn-ghost">生活服务</a>
+      <a href="/admin" class="btn-ghost">管理后台</a>
+    </div>
+  </div>
+
+  <div class="mt-4 flex items-center gap-3">
+    <button id="clear-local" class="btn-ghost text-rose-600">清除本机提交记录</button>
+    <span class="muted">{isDemo() ? '当前为演示模式' : '已连接数据库，服务端记录需在管理后台查看'}</span>
+  </div>
+
+  <script is:inline>
+    // ownerOf：为每条记录附加「归属信息」，页面上会自动出现编辑 / 删除入口
+    function render(id, items, renderItem, ownerOf) {
+      const ul = document.getElementById(id);
+      if (!items.length) { ul.innerHTML = '<li class="muted">暂无记录</li>'; return; }
+      ul.innerHTML = items.map(renderItem).join('');
+      if (!ownerOf) return;
+      Array.prototype.forEach.call(ul.children, function (li, i) {
+        if (items[i]) li.setAttribute('data-owner', JSON.stringify(ownerOf(items[i])));
+      });
+    }
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    // 评价：按课程聚合 localStorage 中 zg.evals.* 的键
+    const evals = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('zg.evals.')) {
+        try { JSON.parse(localStorage.getItem(k)).forEach((e) => evals.push(e)); } catch {}
+      }
+    }
+    render('my-evals', evals, (e) => `<li class="rounded-lg border border-slate-100 p-2"><div class="font-medium">${esc(e.course_name || '课程评价')}</div><div class="muted line-clamp-2">${esc(e.comment)}</div><div class="muted text-xs">${esc(e.user_identity)} · ${new Date(e.created_at).toLocaleDateString('zh-CN')}</div></li>`,
+      (e) => ({ table: 'evaluations', id: e.id, course_id: e.course_id, fields: { comment: e.comment, advice: e.advice || '', assessment: e.assessment || '', workload: e.workload, student_grade: e.student_grade } }));
+
+    const read = (k) => { try { return JSON.parse(localStorage.getItem(k) || '[]'); } catch { return []; } };
+    render('my-resources', read('zg.resources'), (r) => `<li class="rounded-lg border border-slate-100 p-2"><div class="font-medium">${esc(r.title)}</div><div class="muted text-xs">${esc(r.type)} · ${new Date(r.created_at).toLocaleDateString('zh-CN')}</div></li>`,
+      (r) => ({ table: 'resources', id: r.id, fields: { title: r.title, type: r.type, description: r.description || '', file_url: r.file_url || '', extract_code: r.extract_code || '', uploader_name: r.uploader_name || '', uploader_contact: r.uploader_contact || '' } }));
+    render('my-tips', read('zg.tips'), (t) => `<li class="rounded-lg border border-slate-100 p-2"><div class="font-medium">${esc(t.title)}</div><div class="muted text-xs">${esc(t.category)} · ${esc(t.location || '')}</div></li>`,
+      (t) => ({ table: 'tips', id: t.id, fields: { title: t.title, category: t.category, content: t.content || '', location: t.location || '', user_submitted: t.user_submitted || '' } }));
+    render('my-questions', read('zg.questions'), (q) => `<li class="rounded-lg border border-slate-100 p-2"><div class="font-medium">${esc(q.title)}</div><div class="muted text-xs">${esc(q.grade)} · ${new Date(q.created_at).toLocaleDateString('zh-CN')}</div></li>`,
+      (q) => ({ table: 'questions', id: q.id, fields: { title: q.title, body: q.body || '', grade: q.grade || '不限', author: q.author || '' } }));
+
+    /* ---------- 我收到的回复与点赞 ---------- */
+    (function () {
+      const card = document.getElementById('activity-card');
+      if (!card) return;
+      const IS_DEMO = card.dataset.demo === '1';
+      const A_KEY = 'zg.myanswers';
+      const R_KEY = 'zg.myreplies';
+      const lsRead = (k) => { try { return JSON.parse(localStorage.getItem(k) || '[]'); } catch { return []; } };
+      const lsWrite = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+
+      // 演示模式：首次访问注入一份演示记录，便于直接看到本功能效果（接真实数据后可移除）
+      if (IS_DEMO && !localStorage.getItem(A_KEY) && !localStorage.getItem(R_KEY)) {
+        const QID = '00000000-0000-4000-8000-000000000601';
+        const qy = '保研排名怎么算？';
+        lsWrite(A_KEY, [{ qid: QID, aid: '00000000-0000-4000-8000-000000000701', qtitle: qy, body: '一般是前六学期加权平均分排名，综合测评占比较小……', author: '学哥阿政', created_at: '2025-03-02T10:00:00Z' }]);
+        lsWrite(R_KEY, [{ qid: QID, aid: '00000000-0000-4000-8000-000000000701', rid: '00000000-0000-4000-8000-000000000802', qtitle: qy, body: '以当年院里文件为准，一般不超过 10%，具体还是问教务最稳妥。', author: '学哥阿政', created_at: '2025-03-05T10:00:00Z' }]);
+        const tag = document.getElementById('activity-demo-tag');
+        if (tag) tag.classList.remove('hidden');
+      }
+
+      const seenKey = (id) => 'zg.replyseen.' + id; // 与问答页共用，保持「新回复」口径一致
+      const recvHtml = (list) => {
+        if (!list || !list.length) return '';
+        const shown = list.slice(0, 3);
+        const items = shown.map((r) => `<li class="muted text-xs"><span class="font-medium text-slate-600">${esc(r.author)}</span>：${esc(r.body)}</li>`).join('');
+        const more = list.length > shown.length ? `<li class="muted text-xs">…还有 ${list.length - shown.length} 条</li>` : '';
+        return `<ul class="mt-1 space-y-0.5 border-l-2 border-slate-100 pl-2">${items}${more}</ul>`;
+      };
+      const itemHtml = (o) => {
+        const prev = Number(localStorage.getItem(seenKey(o.id)) || '0');
+        const isNew = (o.reply_count || 0) > prev;
+        localStorage.setItem(seenKey(o.id), String(o.reply_count || 0));
+        const link = o.question_id
+          ? `<a href="/qa/${esc(o.question_id)}" class="text-brand-700 hover:underline">${esc(o.question_title || '查看问题')}</a>`
+          : esc(o.question_title || '');
+        return `<li class="rounded-lg border border-slate-100 p-2">
+          <div class="font-medium">${link}</div>
+          <div class="muted line-clamp-2">${esc(o.body)}</div>
+          <div class="mt-1 flex flex-wrap items-center gap-1.5">
+            <span class="chip bg-rose-50 text-rose-600">👍 收到 ${o.vote_count || 0} 个赞</span>
+            <span class="chip bg-brand-50 text-brand-700">💬 收到 ${o.reply_count || 0} 条回复</span>
+            ${isNew ? '<span class="chip bg-amber-50 text-amber-700">🔔 新回复</span>' : ''}
+          </div>
+          ${recvHtml(o.received)}
+        </li>`;
+      };
+
+      async function load() {
+        const mineA = lsRead(A_KEY);
+        const mineR = lsRead(R_KEY);
+        const aUl = document.getElementById('my-answer-activity');
+        const rUl = document.getElementById('my-reply-activity');
+        if (!mineA.length && !mineR.length) {
+          aUl.innerHTML = '<li class="muted">暂无记录</li>';
+          rUl.innerHTML = '<li class="muted">暂无记录</li>';
+          return;
+        }
+        aUl.innerHTML = '<li class="muted">加载中…</li>';
+        rUl.innerHTML = '<li class="muted">加载中…</li>';
+        let data = { answers: [], replies: [] };
+        try {
+          const res = await fetch('/api/mine-activity', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ answers: mineA.map((x) => x.aid), replies: mineR.map((x) => x.rid) }),
+          });
+          const json = await res.json();
+          if (json && json.ok) data = json;
+        } catch {}
+        // 接口未返回的记录（如演示模式下本机新提交的内容）用本地快照兜底，计数为 0
+        const remoteOf = (arr) => { const m = new Map(); (arr || []).forEach((o) => m.set(o.id, o)); return m; };
+        const merge = (base, remote, key) => {
+          const rm = remoteOf(remote);
+          return base.map((x) => rm.get(x[key]) || {
+            id: x[key], question_id: x.qid || '', question_title: x.qtitle || '',
+            body: x.body || '', author: x.author || '', created_at: x.created_at || '',
+            vote_count: 0, reply_count: 0, received: [],
+          });
+        };
+        const answers = merge(mineA, data.answers, 'aid');
+        const replies = merge(mineR, data.replies, 'rid');
+        aUl.innerHTML = answers.length ? answers.map(itemHtml).join('') : '<li class="muted">暂无记录</li>';
+        rUl.innerHTML = replies.length ? replies.map(itemHtml).join('') : '<li class="muted">暂无记录</li>';
+      }
+
+      load();
+      const rf = document.getElementById('activity-refresh');
+      if (rf) rf.addEventListener('click', load);
+    })();
+
+    document.getElementById('clear-local').addEventListener('click', () => {
+      if (!confirm('确认清除本机所有提交记录？清除后将无法再编辑或删除已提交的内容。')) return;
+      const keys = [];
+      for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('zg.')) keys.push(k); }
+      keys.forEach((k) => localStorage.removeItem(k));
+      location.reload();
+    });
+  </script>
+</Layout>

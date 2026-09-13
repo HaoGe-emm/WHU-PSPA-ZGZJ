@@ -1,0 +1,124 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import { getQuestions } from '../../lib/data';
+import { hasTwikoo } from '../../lib/env';
+
+export const prerender = false;
+
+const url = Astro.url;
+const grade = url.searchParams.get('grade') ?? '';
+const sort = url.searchParams.get('sort') ?? 'new';
+const kw = (url.searchParams.get('q') ?? '').trim();
+
+const all = await getQuestions();
+const grades = ['大一', '大二', '大三', '大四', '研究生'];
+const list = all.filter((x) => {
+  if (grade && x.grade !== grade) return false;
+  if (kw && !(`${x.title}${x.body ?? ''}`.toLowerCase().includes(kw.toLowerCase()))) return false;
+  return true;
+});
+
+const lastActivity = (q: (typeof all)[number]) =>
+  Math.max(+new Date(q.created_at), ...(q.answers ?? []).map((a) => +new Date(a.created_at)));
+
+const sorted = [...list].sort((a, b) => {
+  if (sort === 'hot') return (b.answers?.length ?? 0) - (a.answers?.length ?? 0);
+  if (sort === 'reply') return lastActivity(b) - lastActivity(a);
+  return +new Date(b.created_at) - +new Date(a.created_at);
+});
+
+const qs = (params: Record<string, string>) => {
+  const s = new URLSearchParams();
+  if (grade) s.set('grade', grade);
+  if (sort && sort !== 'new') s.set('sort', sort);
+  if (kw) s.set('q', kw);
+  Object.entries(params).forEach(([k, v]) => (v ? s.set(k, v) : s.delete(k)));
+  const str = s.toString();
+  return str ? `?${str}` : '/qa';
+};
+---
+
+<Layout title="问答与经验交流" module="qa">
+  <div class="mb-4 flex flex-wrap items-center gap-3">
+    <div>
+      <h1 class="text-xl font-bold text-slate-900">问答与经验交流</h1>
+      <p class="muted">选课、保研、比赛、实习……问出来，学姐学哥看到的</p>
+    </div>
+    <a href="/ask" class="btn-primary ml-auto">+ 我要提问</a>
+  </div>
+
+  <form method="get" class="card mb-4 flex flex-wrap items-center gap-3 p-3">
+    <input type="hidden" name="grade" value={grade} />
+    <input type="hidden" name="sort" value={sort} />
+    <input type="search" name="q" value={kw} class="input min-w-[200px] flex-1" placeholder="搜索问题标题或内容……" />
+    <button class="btn-primary" type="submit">搜索</button>
+    {kw && <a href={qs({ q: '' })} class="btn-ghost">清除</a>}
+  </form>
+
+  <div class="card mb-4 p-3">
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="muted mr-1">年级分类</span>
+      <a href={qs({ grade: '' })} class:list={['chip', grade ? 'bg-slate-100 text-slate-600' : 'bg-brand-600 text-white']}>全部</a>
+      {grades.map((g) => (
+        <a href={qs({ grade: g })} class:list={['chip', grade === g ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-600']}>{g}</a>
+      ))}
+      <div class="ml-auto flex items-center gap-1 text-xs">
+        <span class="muted">排序</span>
+        <a href={qs({ sort: 'new' })} class:list={['chip', sort === 'new' ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-600']}>最新发布</a>
+        <a href={qs({ sort: 'reply' })} class:list={['chip', sort === 'reply' ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-600']}>最新回复</a>
+        <a href={qs({ sort: 'hot' })} class:list={['chip', sort === 'hot' ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-600']}>热门</a>
+      </div>
+    </div>
+  </div>
+
+  <ul id="qa-list" class="space-y-3">
+    {
+      sorted.map((q) => (
+        <li
+          class="card p-4"
+          data-id={q.id}
+          data-owner={JSON.stringify({
+            table: 'questions',
+            id: q.id,
+            fields: { title: q.title, body: q.body ?? '', grade: q.grade ?? '不限', author: q.author ?? '' },
+          })}
+        >
+          <a href={`/qa/${q.id}`} class="block">
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="font-semibold text-slate-900 hover:text-brand-700">{q.title}</h2>
+              {q.grade && <span class="chip bg-slate-100 text-slate-600">{q.grade}</span>}
+            </div>
+            <p class="muted mt-1 line-clamp-2">{q.body}</p>
+            <div class="muted mt-2 flex items-center gap-3">
+              <span>{q.author}</span>
+              <span>{new Date(q.created_at).toLocaleDateString('zh-CN')}</span>
+              <span class="text-brand-700">{q.answers?.length ?? 0} 个回答</span>
+            </div>
+          </a>
+        </li>
+      ))
+    }
+    {sorted.length === 0 && <li class="muted card p-8 text-center">还没有问题，<a class="text-brand-700 hover:underline" href="/ask">来提第一个</a></li>}
+  </ul>
+
+  <p class="muted mt-3">
+    {hasTwikoo() ? '评论区已启用 Twikoo。' : '当前使用站内问答实现（未配置 Twikoo）。'}
+  </p>
+
+  <script is:inline>
+    // 演示模式下，本地提交的问题也显示在列表中
+    (function () {
+      try {
+        const arr = JSON.parse(localStorage.getItem('zg.questions') || '[]');
+        if (!arr.length) return;
+        const list = document.getElementById('qa-list');
+        arr.forEach((q) => {
+          const li = document.createElement('li');
+          li.className = 'card p-4';
+          li.innerHTML = `<a href="/qa/${q.id}"><div class="flex items-center gap-2"><h2 class="font-semibold text-slate-900">${q.title}</h2><span class="chip bg-brand-50 text-brand-700">新</span></div><p class="muted mt-1">${q.body || ''}</p><div class="muted mt-2">${q.author} · ${new Date(q.created_at).toLocaleDateString('zh-CN')} · 0 个回答</div></a>`;
+          list.prepend(li);
+        });
+      } catch {}
+    })();
+  </script>
+</Layout>

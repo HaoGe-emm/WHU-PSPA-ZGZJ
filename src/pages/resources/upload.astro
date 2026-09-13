@@ -1,0 +1,190 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import { getCourses } from '../../lib/data';
+import { RESOURCE_TYPES } from '../../lib/resources';
+import { MAX_UPLOAD_BYTES, env } from '../../lib/env';
+
+export const prerender = false;
+const courses = await getCourses();
+const maxMb = Math.floor(MAX_UPLOAD_BYTES / 1024 / 1024);
+---
+
+<Layout title="分享资料" module="resources">
+  <div class="mx-auto max-w-2xl">
+    <h1 class="text-xl font-bold text-slate-900">分享学习资料</h1>
+    <p class="muted mb-4">
+      小文件（≤{maxMb}MB）可直接上传；超过 {maxMb}MB 请上传到百度网盘 / 夸克网盘后粘贴链接与提取码。
+    </p>
+
+    <form id="upload-form" class="card space-y-4 p-5" enctype="multipart/form-data">
+      <div class="grid gap-3 sm:grid-cols-2">
+        <div>
+          <label class="label" for="course_id">关联课程</label>
+          <select id="course_id" name="course_id" class="input">
+            <option value="">通用（不关联课程）</option>
+            {courses.map((c) => <option value={c.id}>{c.name}</option>)}
+          </select>
+        </div>
+        <div>
+          <label class="label" for="type">资源类型</label>
+          <select id="type" name="type" class="input">
+            {RESOURCE_TYPES.map((t) => <option value={t}>{t}</option>)}
+          </select>
+        </div>
+      </div>
+
+      <div>
+        <label class="label" for="title">标题</label>
+        <input id="title" name="title" class="input" placeholder="如：公共政策分析 · 期末复习提纲（2025 春）" required />
+      </div>
+
+      <div>
+        <label class="label" for="description">简介</label>
+        <textarea id="description" name="description" rows="3" class="input" placeholder="这份资料包含什么？适合什么场景使用？"></textarea>
+      </div>
+
+      <div class="grid gap-3 sm:grid-cols-2">
+        <div>
+          <label class="label" for="uploader_name">你的昵称</label>
+          <input id="uploader_name" name="uploader_name" class="input" placeholder="如：大三的阿政" required />
+        </div>
+        <div>
+          <label class="label" for="uploader_contact">联系方式（选填）</label>
+          <input id="uploader_contact" name="uploader_contact" class="input" placeholder="QQ / 微信，便于同学请教" />
+        </div>
+      </div>
+
+      <fieldset class="rounded-lg border border-slate-200 p-3">
+        <legend class="px-1 text-sm font-medium text-slate-700">资料来源</legend>
+        <div class="mb-3 flex gap-4 text-sm">
+          <label class="flex items-center gap-1.5"><input type="radio" name="mode" value="file" checked /> 上传文件</label>
+          <label class="flex items-center gap-1.5"><input type="radio" name="mode" value="link" /> 填写网盘链接</label>
+        </div>
+
+        <div id="mode-file">
+          <input type="file" id="file" name="file" class="input" accept=".pdf,.ppt,.pptx,.doc,.docx,.xls,.xlsx,.zip,.rar,.md,.txt,.jpg,.png" />
+          <p class="muted mt-1" id="file-hint">单文件 ≤ {maxMb}MB</p>
+        </div>
+
+        <div id="mode-link" class="hidden space-y-3">
+          <input type="url" id="link" name="link" class="input" placeholder="https://pan.baidu.com/s/..." />
+          <input type="text" id="extract_code" name="extract_code" class="input" placeholder="提取码（网盘链接必填）" />
+        </div>
+      </fieldset>
+
+      <p id="msg" class="text-sm"></p>
+      <button type="submit" class="btn-primary w-full">提交</button>
+      <p class="muted text-center text-xs">提交后需管理员核实才会显示「已认证」标签；内容不当将被隐藏。</p>
+    </form>
+  </div>
+
+  <!-- 文件过大引导弹窗 -->
+  <div id="oversize-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
+    <div class="w-full max-w-sm rounded-xl bg-white p-5">
+      <h3 class="text-lg font-semibold text-slate-900">文件过大</h3>
+      <p class="mt-2 text-sm text-slate-600">{env.cloudDrivePrompt}</p>
+      <ol class="mt-2 list-inside list-decimal text-sm text-slate-600">
+        <li>上传到百度网盘 / 夸克网盘</li>
+        <li>创建分享链接并复制提取码</li>
+        <li>回到本页面粘贴链接与提取码</li>
+      </ol>
+      <button id="oversize-ok" class="btn-primary mt-4 w-full">改用网盘链接</button>
+    </div>
+  </div>
+
+  <script is:inline define:vars={{ maxBytes: MAX_UPLOAD_BYTES }}>
+    const form = document.getElementById('upload-form');
+    const fileInput = document.getElementById('file');
+    const link = document.getElementById('link');
+    const codeInput = document.getElementById('extract_code');
+    const fileBox = document.getElementById('mode-file');
+    const linkBox = document.getElementById('mode-link');
+    const modal = document.getElementById('oversize-modal');
+    const msg = document.getElementById('msg');
+    const hint = document.getElementById('file-hint');
+
+    function setMode(m) {
+      const isFile = m === 'file';
+      fileBox.classList.toggle('hidden', !isFile);
+      linkBox.classList.toggle('hidden', isFile);
+      document.querySelector(`input[name="mode"][value="${m}"]`).checked = true;
+    }
+    document.querySelectorAll('input[name="mode"]').forEach((r) => r.addEventListener('change', () => setMode(r.value)));
+
+    fileInput.addEventListener('change', () => {
+      const f = fileInput.files && fileInput.files[0];
+      if (!f) return;
+      hint.textContent = `已选择：${f.name}（${(f.size / 1024 / 1024).toFixed(2)}MB）`;
+      if (f.size > maxBytes) {
+        fileInput.value = '';
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        setMode('link');
+      }
+    });
+    document.getElementById('oversize-ok').addEventListener('click', () => {
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      link.focus();
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      msg.className = 'text-sm text-slate-500';
+      msg.textContent = '提交中…';
+      const fd = new FormData(form);
+      const mode = fd.get('mode');
+      // 匿名编辑令牌：随资源一起提交，本机留存，之后可凭它修改/删除
+      const genToken = function () {
+        const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+        const b = new Uint8Array(24);
+        (window.crypto || window.msCrypto).getRandomValues(b);
+        var s = '';
+        for (var i = 0; i < b.length; i++) s += A[b[i] % A.length];
+        return s;
+      };
+      const ownerToken = genToken();
+      fd.append('owner_token', ownerToken);
+      if (mode === 'link') {
+        const l = String(fd.get('link') || '').trim();
+        if (!l) { msg.textContent = '请填写网盘链接'; msg.className = 'text-sm text-rose-600'; return; }
+        if (!/^https?:\/\//i.test(l)) { msg.textContent = '链接需以 http/https 开头'; msg.className = 'text-sm text-rose-600'; return; }
+        if (/pan\.baidu|quark|aliyundrive|weiyun|lanzou/i.test(l) && !String(fd.get('extract_code') || '').trim()) {
+          msg.textContent = '网盘链接必须填写提取码'; msg.className = 'text-sm text-rose-600'; return;
+        }
+      } else {
+        const f = fd.get('file');
+        if (!f || f.size === 0) { msg.textContent = '请选择要上传的文件'; msg.className = 'text-sm text-rose-600'; return; }
+      }
+
+      try {
+        const res = await fetch('/api/resources', { method: 'POST', body: fd });
+        const json = await res.json();
+        if (!json.ok) {
+          msg.textContent = json.error || '提交失败';
+          msg.className = 'text-sm text-rose-600';
+          if (json.notice === 'switch-to-link') { setMode('link'); }
+          return;
+        }
+        const newId = json.item && json.item.id ? String(json.item.id) : '';
+        if (newId) { try { localStorage.setItem('zg.token.resources.' + newId, ownerToken); } catch (e) {} }
+        if (json.demo && json.item) {
+          try {
+            const arr = JSON.parse(localStorage.getItem('zg.resources') || '[]');
+            arr.unshift(json.item);
+            localStorage.setItem('zg.resources', JSON.stringify(arr));
+          } catch {}
+        }
+        msg.textContent = json.notice ? `提交成功！${json.notice}` : '提交成功，感谢分享！';
+        msg.className = 'text-sm text-emerald-600';
+        form.reset();
+        setMode('file');
+        hint.textContent = `单文件 ≤ ${Math.floor(maxBytes / 1024 / 1024)}MB`;
+        setTimeout(() => { window.location.href = '/resources'; }, 1200);
+      } catch (err) {
+        msg.textContent = '网络错误，请稍后再试';
+        msg.className = 'text-sm text-rose-600';
+      }
+    });
+  </script>
+</Layout>

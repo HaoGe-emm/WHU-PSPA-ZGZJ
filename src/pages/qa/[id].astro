@@ -1,0 +1,337 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import Twikoo from '../../components/Twikoo.astro';
+import ReportButton from '../../components/ReportButton.astro';
+import ReplyTree from '../../components/ReplyTree.astro';
+import { getQuestion } from '../../lib/data';
+import { hasTwikoo } from '../../lib/env';
+
+export const prerender = false;
+
+const { id } = Astro.params;
+const q = await getQuestion(id ?? '');
+if (!q) return Astro.redirect('/qa');
+const twikooOn = hasTwikoo();
+
+// 回答排序：点赞前三置顶（有赞的按赞数降序），其余按时间升序
+const voted = (q.answers ?? []).filter((a) => (a.vote_count ?? 0) > 0).sort((a, b) => (b.vote_count ?? 0) - (a.vote_count ?? 0));
+const top3 = voted.slice(0, 3);
+const topIds = new Set(top3.map((a) => a.id));
+const answers = [
+  ...top3,
+  ...(q.answers ?? []).filter((a) => !topIds.has(a.id)).sort((a, b) => +new Date(a.created_at) - +new Date(b.created_at)),
+];
+---
+
+<Layout title={q.title} module="qa">
+  <nav class="muted mb-3">
+    <a class="hover:text-brand-700" href="/qa">问答区</a> / <span class="text-slate-700">问题详情</span>
+  </nav>
+
+  <article
+    class="card p-5"
+    data-owner={JSON.stringify({
+      table: 'questions',
+      id: q.id,
+      fields: { title: q.title, body: q.body ?? '', grade: q.grade ?? '不限', author: q.author ?? '' },
+    })}
+  >
+    <div class="flex flex-wrap items-center gap-2">
+      <h1 class="text-xl font-bold text-slate-900">{q.title}</h1>
+      {q.grade && <span class="chip bg-slate-100 text-slate-600">{q.grade}</span>}
+      <div class="ml-auto"><ReportButton type="questions" id={q.id} /></div>
+    </div>
+    <p class="muted mt-1">{q.author} · {new Date(q.created_at).toLocaleString('zh-CN')}</p>
+    <p class="mt-4 whitespace-pre-line leading-relaxed text-slate-800">{q.body}</p>
+  </article>
+
+  <section class="mt-5">
+    <h2 class="section-title mb-3">{twikooOn ? '评论（Twikoo）' : `回答（${answers.length}）`}</h2>
+
+    <Twikoo path={`/qa/${q.id}`}>
+      <ul id="answer-list" class="space-y-3" data-qid={q.id} data-qtitle={q.title}>
+        {answers.map((a) => (
+          <li
+            class="card p-4"
+            data-id={a.id}
+            data-owner={JSON.stringify({
+              table: 'answers',
+              id: a.id,
+              fields: { body: a.body ?? '', author: a.author ?? '' },
+            })}
+          >
+            <div class="muted flex flex-wrap items-center gap-2">
+              <span class="font-medium text-slate-700">{a.author}</span>
+              <span>{new Date(a.created_at).toLocaleDateString('zh-CN')}</span>
+              {(a.vote_count ?? 0) > 0 && topIds.has(a.id) && <span class="chip bg-rose-50 text-rose-600">🔥 高赞</span>}
+              <div class="ml-auto"><ReportButton type="answers" id={a.id} /></div>
+            </div>
+            <p class="mt-2 whitespace-pre-line text-sm leading-relaxed text-slate-800">{a.body}</p>
+            <div class="mt-2 flex items-center gap-2">
+              <button class="vote-btn btn-ghost px-3 py-1.5 text-xs" data-id={a.id}>
+                👍 赞同 <span class="vote-count tabular-nums">{a.vote_count ?? 0}</span>
+              </button>
+              <button class="reply-toggle btn-ghost px-3 py-1.5 text-xs">💬 回复</button>
+            </div>
+
+            {/* 回复这条回答的表单 */}
+            <form class="reply-form mt-2 hidden space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5" data-answer-id={a.id}>
+              <input class="input reply-author text-sm" placeholder="你的昵称（选填）" maxlength="50" />
+              <textarea class="input reply-body text-sm" rows="2" placeholder="回复这条回答，被回复的同学会收到提醒"></textarea>
+              <div class="flex items-center gap-2">
+                <button type="submit" class="btn-primary px-3 py-1.5 text-xs">发表回复</button>
+                <span class="reply-msg text-xs"></span>
+              </div>
+            </form>
+
+            {/* 回复树（任意层级，可继续回复与点赞） */}
+            <ReplyTree replies={a.replies ?? []} answerId={a.id} />
+          </li>
+        ))}
+        {answers.length === 0 && <li class="muted">还没有回答，来当第一个吧~</li>}
+      </ul>
+
+      <form id="answer-form" class="card mt-4 space-y-3 p-4">
+        <div>
+          <label class="label" for="ans-author">你的昵称</label>
+          <input id="ans-author" class="input" placeholder="如：上岸的学哥" />
+        </div>
+        <div>
+          <label class="label" for="ans-body">你的回答</label>
+          <textarea id="ans-body" rows="4" class="input" placeholder="说说你的经验或建议……"></textarea>
+        </div>
+        <p id="ans-msg" class="text-sm"></p>
+        <button class="btn-primary" type="submit">发布回答</button>
+      </form>
+    </Twikoo>
+  </section>
+
+  <script>
+    import { newOwnerToken, saveOwnerToken, initOwnerUI } from '../../lib/owner-client';
+
+    // 点赞：localStorage 防重复 + 乐观更新
+    document.addEventListener('click', async (e) => {
+      const btn = (e.target as HTMLElement).closest('.vote-btn') as HTMLButtonElement | null;
+      if (!btn) return;
+      const aid = btn.dataset.id;
+      if (!aid) return;
+      const key = `zg.voted.answer.${aid}`;
+      if (localStorage.getItem(key)) { btn.disabled = true; return; }
+      const span = btn.querySelector('.vote-count');
+      if (span) span.textContent = String(Number(span.textContent || '0') + 1);
+      btn.disabled = true;
+      localStorage.setItem(key, '1');
+      try {
+        await fetch('/api/answers', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: aid }) });
+      } catch {}
+    });
+
+    // 回复点赞：localStorage 防重复 + 乐观更新
+    document.addEventListener('click', async (e) => {
+      const btn = (e.target as HTMLElement).closest('.reply-vote') as HTMLButtonElement | null;
+      if (!btn) return;
+      const rid = btn.dataset.replyId;
+      if (!rid) return;
+      const key = `zg.voted.reply.${rid}`;
+      if (localStorage.getItem(key)) { btn.disabled = true; return; }
+      const span = btn.querySelector('.reply-vote-count');
+      if (span) span.textContent = String(Number(span.textContent || '0') + 1);
+      btn.disabled = true;
+      localStorage.setItem(key, '1');
+      try {
+        await fetch('/api/replies', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: rid }) });
+      } catch {}
+    });
+
+    // 我的回答 / 我的回复（本机记录，供「我的」页汇总收到的回复与点赞）
+    const MY_ANSWERS = 'zg.myanswers';
+    const MY_REPLIES = 'zg.myreplies';
+    type MyAnswer = { qid: string; aid: string; qtitle?: string; body?: string; author?: string; created_at?: string };
+    type MyReply = { qid: string; aid: string; rid: string; qtitle?: string; body?: string; author?: string; created_at?: string };
+    const readLS = <T,>(k: string): T[] => {
+      try { return JSON.parse(localStorage.getItem(k) || '[]'); } catch { return []; }
+    };
+    const myAnswers = (): MyAnswer[] => readLS<MyAnswer>(MY_ANSWERS);
+    const markMine = (rec: MyAnswer) => {
+      const arr = myAnswers();
+      if (!arr.some((x) => x.aid === rec.aid)) { arr.push(rec); localStorage.setItem(MY_ANSWERS, JSON.stringify(arr)); }
+    };
+    const markMyReply = (rec: MyReply) => {
+      const arr = readLS<MyReply>(MY_REPLIES);
+      if (!arr.some((x) => x.rid === rec.rid)) { arr.push(rec); localStorage.setItem(MY_REPLIES, JSON.stringify(arr)); }
+    };
+    const escapeHtml = (s: string) =>
+      String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[c]);
+
+    // 展开 / 收起回复表单（对回答或任意层级的回复）
+    const childForm = (li: HTMLElement) =>
+      Array.from(li.children).find((c) => c.classList.contains('reply-form')) as HTMLFormElement | undefined;
+    document.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest('.reply-toggle');
+      if (!btn) return;
+      const li = btn.closest('li') as HTMLElement | null;
+      if (!li) return;
+      const rf = childForm(li);
+      if (!rf) return;
+      rf.classList.toggle('hidden');
+      if (!rf.classList.contains('hidden')) (rf.querySelector('.reply-body') as HTMLTextAreaElement)?.focus();
+    });
+
+    // 构建一条回复的 DOM（与 ReplyTree 组件结构一致）
+    function buildReplyLi(reply: { id: string; author: string; body: string; created_at: string }, answerId: string) {
+      const li = document.createElement('li');
+      li.className = 'text-sm';
+      li.dataset.replyId = reply.id;
+      li.innerHTML =
+        `<div class="muted text-xs"><span class="font-medium text-slate-600">${escapeHtml(reply.author)}</span>` +
+        `<span> · ${new Date(reply.created_at).toLocaleDateString('zh-CN')}</span></div>` +
+        `<p class="mt-0.5 whitespace-pre-line leading-relaxed text-slate-700">${escapeHtml(reply.body)}</p>` +
+        `<div class="mt-1 flex items-center gap-2">` +
+        `<button class="reply-vote btn-ghost px-2 py-0.5 text-[11px]" data-reply-id="${escapeHtml(reply.id)}">👍 <span class="reply-vote-count tabular-nums">0</span></button>` +
+        `<button class="reply-toggle btn-ghost px-2 py-0.5 text-[11px]">💬 回复</button></div>` +
+        `<ul class="reply-list mt-2 space-y-1.5 border-l-2 border-slate-100 pl-3 hidden" data-answer-id="${escapeHtml(answerId)}"></ul>` +
+        `<form class="reply-form mt-2 hidden space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5" data-answer-id="${escapeHtml(answerId)}" data-parent-id="${escapeHtml(reply.id)}">` +
+        `<input class="input reply-author text-sm" placeholder="你的昵称（选填）" maxlength="50" />` +
+        `<textarea class="input reply-body text-sm" rows="2" placeholder="回复这条回复……"></textarea>` +
+        `<div class="flex items-center gap-2"><button type="submit" class="btn-primary px-3 py-1.5 text-xs">发表回复</button><span class="reply-msg text-xs"></span></div></form>`;
+      return li;
+    }
+
+    // 取（或创建）某个 li（回答 / 回复）下的子回复列表
+    function ensureChildUl(listLi: HTMLElement) {
+      let ul = Array.from(listLi.children).find(
+        (c) => c.tagName === 'UL' && c.classList.contains('reply-list')
+      ) as HTMLUListElement | undefined;
+      if (!ul) {
+        ul = document.createElement('ul');
+        ul.className = 'reply-list mt-2 space-y-1.5 border-l-2 border-slate-100 pl-3';
+        const f = childForm(listLi);
+        if (f) listLi.insertBefore(ul, f);
+        else listLi.appendChild(ul);
+      }
+      ul.classList.remove('hidden');
+      return ul;
+    }
+
+    function insertReply(answerId: string, parentId: string, reply: { id: string; author: string; body: string; created_at: string }) {
+      const listEl = document.getElementById('answer-list');
+      const answerLi = listEl?.querySelector(`:scope > li[data-id="${answerId}"]`) as HTMLElement | null;
+      if (!answerLi) return;
+      if (parentId) {
+        const parentLi = answerLi.querySelector(`li[data-reply-id="${parentId}"]`) as HTMLElement | null;
+        if (!parentLi) return;
+        ensureChildUl(parentLi).appendChild(buildReplyLi(reply, answerId));
+      } else {
+        ensureChildUl(answerLi).appendChild(buildReplyLi(reply, answerId));
+      }
+    }
+
+    // 提交回复（回复回答 或 回复某条回复）
+    document.addEventListener('submit', async (e) => {
+      const rf = (e.target as HTMLElement).closest('.reply-form') as HTMLFormElement | null;
+      if (!rf) return;
+      e.preventDefault();
+      const answerId = rf.dataset.answerId || '';
+      const parentId = rf.dataset.parentId || '';
+      const msg = rf.querySelector('.reply-msg') as HTMLElement;
+      const body = (rf.querySelector('.reply-body') as HTMLTextAreaElement).value.trim();
+      const author = (rf.querySelector('.reply-author') as HTMLInputElement).value.trim() || '匿名学姐学哥';
+      if (body.length < 2) { msg.textContent = '回复至少 2 个字'; msg.className = 'reply-msg text-xs text-rose-600'; return; }
+      msg.textContent = '发送中…'; msg.className = 'reply-msg text-xs text-slate-500';
+      try {
+        const res = await fetch('/api/replies', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ answer_id: answerId, parent_id: parentId || null, body, author, owner_token: newOwnerToken() }),
+        });
+        const json = await res.json();
+        if (!json.ok) { msg.textContent = json.error || '发送失败'; msg.className = 'reply-msg text-xs text-rose-600'; return; }
+        const newRid = String(json.item?.id ?? '');
+        const createdAt = json.item?.created_at ?? new Date().toISOString();
+        insertReply(answerId, parentId, { id: newRid, author, body, created_at: createdAt });
+        // 记录「我的回复」（供「我的」页汇总收到的回复与点赞）
+        const listEl = document.getElementById('answer-list');
+        if (newRid) markMyReply({ qid: listEl?.dataset.qid ?? '', aid: answerId, rid: newRid, qtitle: listEl?.dataset.qtitle ?? '', body, author, created_at: createdAt });
+        rf.reset();
+        rf.classList.add('hidden');
+        msg.textContent = '回复成功'; msg.className = 'reply-msg text-xs text-emerald-600';
+      } catch { msg.textContent = '网络错误'; msg.className = 'reply-msg text-xs text-rose-600'; }
+    });
+
+    const list = document.getElementById('answer-list');
+    const form = document.getElementById('answer-form');
+    if (list && form) {
+      const qid = list.dataset.qid;
+      const KEY = `zg.answers.${qid}`;
+      const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { return []; } };
+
+      read().forEach((a) => {
+        const li = document.createElement('li');
+        li.className = 'card p-4';
+        li.dataset.owner = JSON.stringify({ table: 'answers', id: a.id, fields: { body: a.body ?? '', author: a.author ?? '' } });
+        li.innerHTML = `<div class="muted flex items-center gap-2"><span class="font-medium text-slate-700">${a.author}</span><span>${new Date(a.created_at).toLocaleDateString('zh-CN')}</span><span class="chip bg-brand-50 text-brand-700">新</span></div><p class="mt-2 whitespace-pre-line text-sm leading-relaxed text-slate-800">${a.body}</p>`;
+        list.appendChild(li);
+      });
+      initOwnerUI(list as unknown as ParentNode);
+
+      // 我的回答标记 + 新回复提醒（回答被回复时通知本人）
+      myAnswers()
+        .filter((x) => x.qid === qid)
+        .forEach(({ aid }) => {
+          const li = list.querySelector(`li[data-id="${aid}"]`) as HTMLElement | null;
+          if (!li) return;
+          const meta = li.querySelector('.muted.flex') as HTMLElement | null;
+          if (meta && !meta.querySelector('.mine-tag')) {
+            const tag = document.createElement('span');
+            tag.className = 'mine-tag chip bg-brand-50 text-brand-700';
+            tag.textContent = '你的回答';
+            meta.insertBefore(tag, meta.querySelector('.ml-auto'));
+          }
+          // 统计该回答下的全部回复（含多层嵌套）
+          const count = li.querySelectorAll('li[data-reply-id]').length;
+          const seen = Number(localStorage.getItem(`zg.replyseen.${aid}`) || '0');
+          if (count > seen) {
+            const notice = document.createElement('div');
+            notice.className = 'mb-2 rounded-lg border border-brand-200 bg-brand-50 px-2.5 py-1.5 text-xs font-medium text-brand-800';
+            notice.textContent = `🔔 你的回答收到 ${count - seen} 条新回复`;
+            li.prepend(notice);
+          }
+          localStorage.setItem(`zg.replyseen.${aid}`, String(count));
+        });
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const msg = document.getElementById('ans-msg') as HTMLElement;
+        const ownerToken = newOwnerToken();
+        const payload = {
+          question_id: qid,
+          body: (document.getElementById('ans-body') as HTMLTextAreaElement).value.trim(),
+          author: (document.getElementById('ans-author') as HTMLInputElement).value.trim() || '匿名学姐学哥',
+          owner_token: ownerToken,
+        };
+        if (payload.body.length < 5) { msg.textContent = '回答至少 5 个字'; msg.className = 'text-sm text-rose-600'; return; }
+        msg.textContent = '发布中…'; msg.className = 'text-sm text-slate-500';
+        try {
+          const res = await fetch('/api/answers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+          const json = await res.json();
+          if (!json.ok) { msg.textContent = json.error || '发布失败'; msg.className = 'text-sm text-rose-600'; return; }
+          const newId = String(json.item?.id ?? '');
+          if (newId) {
+            saveOwnerToken('answers', newId, ownerToken);
+            markMine({
+              qid,
+              aid: newId,
+              qtitle: list.dataset.qtitle ?? '',
+              body: payload.body,
+              author: payload.author,
+              created_at: json.item?.created_at ?? new Date().toISOString(),
+            });
+          }
+          if (json.demo) { const arr = read(); arr.push(json.item); localStorage.setItem(KEY, JSON.stringify(arr)); }
+          msg.textContent = '发布成功！（可在本页编辑或删除）'; msg.className = 'text-sm text-emerald-600';
+          setTimeout(() => location.reload(), 800);
+        } catch { msg.textContent = '网络错误'; msg.className = 'text-sm text-rose-600'; }
+      });
+    }
+  </script>
+</Layout>

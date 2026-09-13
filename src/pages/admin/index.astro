@@ -1,0 +1,132 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import { isAdmin } from '../../lib/auth';
+import { getStats, getReported, getResources, isDemo } from '../../lib/data';
+
+export const prerender = false;
+
+const denied = !isAdmin(Astro.request);
+if (denied) {
+  Astro.response.status = 401;
+  Astro.response.headers.set('WWW-Authenticate', 'Basic realm="ZhengGuanZhiJia Admin", charset="UTF-8"');
+}
+
+const [stats, reported, resources] = denied
+  ? [{ courses: 0, evaluations: 0, resources: 0, tips: 0 }, [], []]
+  : await Promise.all([getStats(), getReported(), getResources()]);
+
+const unverified = resources.filter((r) => !r.is_verified);
+---
+
+<Layout title="管理后台" module="home">
+  <span id="admin-flag" data-admin-mode={denied ? '0' : '1'} hidden></span>
+  {
+    denied ? (
+      <div class="card p-10 text-center">
+        <h1 class="text-xl font-bold text-slate-900">401 · 需要管理员身份认证</h1>
+        <p class="muted mt-2">请在弹出窗口中输入管理员账号密码（环境变量 ADMIN_USERNAME / ADMIN_PASSWORD）。</p>
+        <a href="/" class="btn-ghost mt-4">返回首页</a>
+      </div>
+    ) : (
+      <>
+        <div class="mb-4 flex flex-wrap items-center gap-3">
+          <div>
+            <h1 class="text-xl font-bold text-slate-900">管理后台</h1>
+            <p class="muted">内容审核 · 资源认证 · 数据统计</p>
+          </div>
+          {isDemo() && (
+            <span class="chip bg-amber-100 text-amber-800">演示模式：操作不会写入数据库</span>
+          )}
+          <button id="exit-admin" class="btn-ghost ml-auto text-xs">退出管理员模式</button>
+        </div>
+
+        <p class="muted mb-4 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+          管理员模式已开启：现在访问课程评价、资源库、Tips、问答等页面，任意内容下方都会出现「编辑 / 删除」，可直接改动他人提交的内容。
+        </p>
+
+        <section class="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div class="card p-4 text-center"><div class="text-2xl font-bold text-brand-700">{stats.courses}</div><div class="muted">课程</div></div>
+          <div class="card p-4 text-center"><div class="text-2xl font-bold text-brand-700">{stats.evaluations}</div><div class="muted">评价</div></div>
+          <div class="card p-4 text-center"><div class="text-2xl font-bold text-brand-700">{stats.resources}</div><div class="muted">资源</div></div>
+          <div class="card p-4 text-center"><div class="text-2xl font-bold text-brand-700">{stats.tips}</div><div class="muted">Tips</div></div>
+        </section>
+
+        <section class="card mb-6 p-4">
+          <h2 class="section-title mb-3">内容审核（被举报）</h2>
+          {reported.length === 0 && <p class="muted">暂无被举报内容 ✓</p>}
+          <ul class="divide-y divide-slate-100">
+            {reported.map((r) => (
+              <li class="flex flex-wrap items-center gap-2 py-3" data-id={r.id} data-table={r.source}>
+                <span class="chip bg-slate-100 text-slate-600">{r.source}</span>
+                <span class="chip bg-rose-50 text-rose-600">举报 {r.report_count} 次</span>
+                {r.is_hidden && <span class="chip bg-slate-800 text-white">已隐藏</span>}
+                <span class="min-w-0 flex-1 truncate text-sm text-slate-700">{r.excerpt}</span>
+                <button class="btn-ghost px-3 py-1.5 text-xs admin-act" data-action="restore">恢复</button>
+                <button class="btn-ghost px-3 py-1.5 text-xs text-rose-600 admin-act" data-action="delete">永久删除</button>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section class="card mb-6 p-4">
+          <h2 class="section-title mb-3">资源认证</h2>
+          {unverified.length === 0 && <p class="muted">所有资源均已认证 ✓</p>}
+          <ul class="divide-y divide-slate-100">
+            {unverified.map((r) => (
+              <li class="flex flex-wrap items-center gap-2 py-3" data-id={r.id} data-table="resources">
+                <span class="chip bg-brand-50 text-brand-700">{r.type}</span>
+                <span class="min-w-0 flex-1 truncate text-sm text-slate-800">{r.title}</span>
+                <a href={r.file_url} target="_blank" class="text-xs text-brand-700 hover:underline">查看</a>
+                <button class="btn-ghost px-3 py-1.5 text-xs admin-act" data-action="verify">标记已认证</button>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section class="card p-4">
+          <h2 class="section-title mb-2">说明</h2>
+          <ul class="muted list-inside list-disc space-y-1 text-sm">
+            <li>举报累计 3 次的内容会自动隐藏（is_hidden=true），可在上方恢复或永久删除。</li>
+            <li>标记为「已认证」的资源在前端显示绿色标签。</li>
+            <li>用户提交记录（昵称/邮箱聚合）可在 Supabase 控制台的 Table Editor 中查看对应表。</li>
+            <li>用户自行删除的内容为软删除（is_hidden + deleted_at），不会物理删除，便于留存审计痕迹。</li>
+          </ul>
+        </section>
+
+        <script>
+          import { setAdminMode } from '../../lib/owner-client';
+          const flag = document.getElementById('admin-flag')?.getAttribute('data-admin-mode');
+          setAdminMode(flag === '1');
+          document.getElementById('exit-admin')?.addEventListener('click', () => {
+            setAdminMode(false);
+            alert('已退出管理员模式，刷新页面后不再显示内容编辑入口。');
+          });
+        </script>
+
+        <script is:inline>
+          document.addEventListener('click', async (e) => {
+            const btn = e.target.closest('.admin-act');
+            if (!btn) return;
+            const li = btn.closest('li');
+            const payload = { action: btn.dataset.action, table: li.dataset.table, id: li.dataset.id };
+            if (payload.action === 'delete' && !confirm('确认永久删除？该操作不可恢复')) return;
+            btn.disabled = true;
+            const res = await fetch('/api/admin', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload),
+            });
+            const json = await res.json();
+            if (json.ok) {
+              btn.textContent = json.demo ? '已执行（演示）' : '已完成';
+              setTimeout(() => location.reload(), 700);
+            } else {
+              alert(json.error || '操作失败');
+              btn.disabled = false;
+            }
+          });
+        </script>
+      </>
+    )
+  }
+</Layout>

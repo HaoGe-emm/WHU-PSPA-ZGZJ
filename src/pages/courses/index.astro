@@ -1,0 +1,129 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import { getCourses, getEvaluations, getTeachers, summarize } from '../../lib/data';
+
+export const prerender = false;
+
+const url = Astro.url;
+const q = (url.searchParams.get('q') ?? '').trim();
+const category = url.searchParams.get('category') ?? '';
+
+const [courses, evaluations, teachers] = await Promise.all([getCourses(), getEvaluations(), getTeachers()]);
+
+const byCourse = new Map<string, ReturnType<typeof summarize>>();
+for (const e of evaluations) {
+  const arr = evaluations.filter((x) => x.course_id === e.course_id);
+  byCourse.set(e.course_id, summarize(arr));
+}
+const teacherNames = new Map(teachers.map((t) => [t.id, t.name]));
+
+const filtered = courses.filter((c) => {
+  if (category && c.category !== category) return false;
+  if (q && !(`${c.name}${c.code}`.toLowerCase().includes(q.toLowerCase()))) return false;
+  return true;
+});
+
+const categories = [
+  '通识必修课',
+  '通识选修课',
+  '公共基础课',
+  '专业必修课',
+  '专业选修课',
+  '跨学院专业课',
+];
+---
+
+<Layout title="课程信息中心" module="courses">
+  <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h1 class="text-xl font-bold text-slate-900">课程信息中心</h1>
+      <p class="muted">按类别筛选，或直接搜索课程名 / 课程代码。评价仅代表提交者个人体验。</p>
+    </div>
+    <a href="/courses/submit" class="btn-primary shrink-0">+ 提交课程及评价</a>
+  </div>
+
+  <form method="get" class="card mb-4 flex flex-wrap items-end gap-3 p-3">
+    <div class="min-w-[200px] flex-1">
+      <label class="label" for="q">搜索</label>
+      <input id="q" name="q" value={q} class="input" placeholder="课程名 / 课程代码" />
+    </div>
+    <div>
+      <label class="label" for="category">课程类别</label>
+      <select id="category" name="category" class="input">
+        <option value="">全部</option>
+        {categories.map((c) => <option value={c} selected={category === c}>{c}</option>)}
+      </select>
+    </div>
+    <button class="btn-primary" type="submit">筛选</button>
+    <a href="/courses" class="btn-ghost">重置</a>
+    <span class="muted ml-auto">共 {filtered.length} 门课程</span>
+  </form>
+
+  <p class="muted mb-4 text-xs leading-relaxed">
+    以下网站也有许多课程信息（针对全校，本院课程信息很少）：
+    <br />1. 淘课啦 <a href="https://whucourses.cn/" target="_blank" rel="noopener" class="text-brand-700 hover:underline">https://whucourses.cn/</a>
+    <br />2. WHUSB（已改为 Luotopia）传送门：<a href="https://www.whu.sb/" target="_blank" rel="noopener" class="text-brand-700 hover:underline">https://www.whu.sb/</a>
+  </p>
+
+  <div id="course-grid" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    {
+      filtered.map((c) => {
+        const s = byCourse.get(c.id) ?? { count: 0, grading: 0, workload: 0, teaching: 0 };
+        return (
+          <a href={`/courses/${c.id}`} class="card flex flex-col p-4 transition hover:border-brand-300 hover:shadow-md">
+            <div class="flex items-start gap-2">
+              <div class="min-w-0 flex-1">
+                <div class="truncate font-semibold text-slate-900">{c.name}</div>
+              </div>
+              <span class="chip bg-brand-50 text-brand-700">{c.category}</span>
+            </div>
+            <div class="muted mt-3 flex items-center gap-2">
+              <span>{s.count} 条评价</span>
+            </div>
+          </a>
+        );
+      })
+    }
+    {filtered.length === 0 && <p class="muted col-span-full py-10 text-center">没有匹配的课程，换个关键词试试~</p>}
+  </div>
+
+  <div class="card mt-5 p-4">
+    <h2 class="section-title mb-2">教师一览</h2>
+    <div class="flex flex-wrap gap-2">
+      {teachers.map((t) => (
+        <a href={`/teachers/${t.id}`} class="chip bg-slate-100 text-slate-700 hover:bg-brand-50 hover:text-brand-700">
+          {t.name} · {t.title}
+        </a>
+      ))}
+    </div>
+  </div>
+
+  <script is:inline>
+    // 演示模式：把本机新建的课程补进列表
+    (function () {
+      const grid = document.getElementById('course-grid');
+      if (!grid) return;
+      let cs = [];
+      try { cs = JSON.parse(localStorage.getItem('zg.courses') || '[]'); } catch { return; }
+      const exist = new Set([...grid.querySelectorAll('a[data-course-id]')].map((n) => n.dataset.courseId));
+      const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      for (const c of cs.filter((x) => x && x.id && !exist.has(x.id))) {
+        const a = document.createElement('a');
+        a.className = 'card flex flex-col p-4 transition hover:border-brand-300 hover:shadow-md';
+        a.dataset.courseId = c.id;
+        a.innerHTML =
+          '<div class="flex items-start gap-2"><div class="min-w-0 flex-1"><div class="truncate font-semibold text-slate-900">' + esc(c.name) + '</div></div>' +
+          '<span class="chip bg-brand-50 text-brand-700">' + esc(c.category) + '</span></div>' +
+          '<div class="muted mt-3 flex items-center gap-2"><span>新提交 · 暂无更多评价</span></div>';
+        grid.appendChild(a);
+      }
+      const added = new URLSearchParams(location.search).get('added');
+      if (added) {
+        const t = document.createElement('div');
+        t.className = 'card mt-3 p-3 text-sm text-emerald-700';
+        t.textContent = '已新建课程「' + added + '」，评价已提交（演示模式仅本机可见）。';
+        grid.before(t);
+      }
+    })();
+  </script>
+</Layout>

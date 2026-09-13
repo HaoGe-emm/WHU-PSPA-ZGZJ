@@ -1,0 +1,176 @@
+---
+import Layout from '../layouts/Layout.astro';
+import Stars from '../components/Stars.astro';
+import { getCourses, getEvaluations, getResources, getQuestions, getTips, getGuides, getStats, isDemo } from '../lib/data';
+import { SITE } from '../config';
+
+const [stats, courses, evals, resources, questions, tips, guides] = await Promise.all([
+  getStats(),
+  getCourses(),
+  getEvaluations(),
+  getResources(),
+  getQuestions(),
+  getTips(),
+  getGuides(),
+]);
+
+// 发展指导条目数量 = 同学分享条目数
+const guideCount = guides.length;
+
+const courseName = (id: string) => courses.find((c) => c.id === id)?.name ?? '';
+const quick = [
+  { href: '/courses', title: '课程信息中心', desc: '查课程、看给分与作业量、提交评价', emoji: '📘' },
+  { href: '/resources', title: '学习资源库', desc: '课件、笔记、模板，按课程筛选', emoji: '📂' },
+  { href: '/qa', title: '问答与经验', desc: '提问、回答、按年级信息板浏览', emoji: '💬' },
+  { href: '/guide', title: '发展指导中心', desc: '保研考研、比赛、双学位政策', emoji: '🧭' },
+  { href: '/tips', title: '生活 Tips', desc: '珞珈山生活指南', emoji: '🏠' },
+];
+---
+
+<Layout title="首页" module="home">
+  {isDemo() && (
+    <div class="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800">
+      当前为<b>演示模式</b>（未配置 Supabase 环境变量）：展示的是仓库内置示例数据，页面与交互功能完整可用。配置好 Supabase 后自动切换为真实数据。
+    </div>
+  )}
+
+  <section class="card overflow-hidden">
+    <div class="bg-gradient-to-br from-brand-600 to-brand-800 px-6 py-8 text-white sm:px-10 sm:py-12">
+      <p class="text-xs uppercase tracking-widest text-brand-100">武汉大学 · 政治与公共管理学院</p>
+      <h1 class="mt-2 text-2xl font-bold sm:text-4xl">{SITE.name}</h1>
+      <p class="mt-2 max-w-2xl text-sm text-brand-50 sm:text-base">
+        课程信息、学习资源、前辈经验——一个专业人数不多的学院，更该把信息攒下来。
+      </p>
+      <div class="mt-5 flex flex-wrap gap-2">
+        <a href="/courses" class="btn bg-white px-4 py-2 font-semibold text-brand-700 hover:bg-brand-50">开始查课程</a>
+        <a href="/ask" class="btn border border-white/40 px-4 py-2 text-white hover:bg-white/10">我要提问</a>
+        <a href="/resources/upload" class="btn border border-white/40 px-4 py-2 text-white hover:bg-white/10">分享资料</a>
+      </div>
+      <form action="/search" method="get" class="mt-5 sm:hidden">
+        <input name="q" class="input" placeholder="搜索课程 / 老师 / 资源" />
+      </form>
+    </div>
+    <div class="grid grid-cols-2 divide-x divide-slate-100 border-t border-slate-100 sm:grid-cols-4">
+      <div class="p-4 text-center"><div class="text-2xl font-bold text-brand-700">{stats.courses}</div><div class="muted">条课程信息</div></div>
+      <div class="p-4 text-center"><div class="text-2xl font-bold text-brand-700">{stats.resources}</div><div class="muted">份资源</div></div>
+      <div class="p-4 text-center"><div class="text-2xl font-bold text-brand-700">{guideCount}</div><div class="muted">条发展指导</div></div>
+      <div class="p-4 text-center"><div class="text-2xl font-bold text-brand-700">{stats.tips}</div><div class="muted">条生活 Tips</div></div>
+    </div>
+  </section>
+
+  <section class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+    {quick.map((q) => (
+      <a href={q.href} class="card p-4 transition hover:border-brand-300 hover:shadow-md">
+        <div class="text-2xl">{q.emoji}</div>
+        <div class="mt-1 font-semibold text-slate-900">{q.title}</div>
+        <p class="muted mt-1">{q.desc}</p>
+      </a>
+    ))}
+  </section>
+
+  <div class="mt-6 grid gap-5 lg:grid-cols-3">
+    <section class="lg:col-span-2 space-y-5">
+      <div class="card p-4">
+        <div class="mb-3 flex items-center justify-between">
+          <h2 class="section-title">最新课程评价</h2>
+          <a href="/courses" class="text-sm text-brand-700 hover:underline">全部课程 →</a>
+        </div>
+        <ul class="divide-y divide-slate-100">
+          {evals.slice(0, 4).map((e) => (
+            <li class="py-3">
+              <div class="flex flex-wrap items-center gap-2">
+                <a href={`/courses/${e.course_id}`} class="font-medium text-slate-900 hover:text-brand-700">{e.course_name}</a>
+                {e.teacher_name && <span class="chip bg-slate-100 text-slate-600">{e.teacher_name}</span>}
+                <div class="ml-auto flex items-center gap-2 text-xs">
+                  <span class="text-slate-400">任务量</span><Stars value={e.workload} />
+                </div>
+              </div>
+              <p class="mt-1 line-clamp-2 text-sm text-slate-600">{e.comment}</p>
+            </li>
+          ))}
+          {evals.length === 0 && <li class="muted py-6 text-center">还没有评价，去课程中心写第一条吧~</li>}
+        </ul>
+      </div>
+
+      <div class="card p-4">
+        <div class="mb-3 flex items-center justify-between">
+          <h2 class="section-title">最新资源</h2>
+          <a href="/resources" class="text-sm text-brand-700 hover:underline">去资源库 →</a>
+        </div>
+        <ul class="divide-y divide-slate-100">
+          {resources.slice(0, 4).map((r) => (
+            <li class="flex items-center gap-3 py-3">
+              <span class="chip bg-brand-50 text-brand-700">{r.type}</span>
+              <div class="min-w-0 flex-1">
+                <div class="truncate text-sm font-medium text-slate-900">{r.title}</div>
+                <div class="muted">{r.course_name} · 由 {r.uploader_name} 分享</div>
+              </div>
+              {r.is_verified && <span class="chip bg-emerald-50 text-emerald-700">已认证</span>}
+            </li>
+          ))}
+          {resources.length === 0 && <li class="muted py-6 text-center">还没有资源，来分享第一份资料吧~</li>}
+        </ul>
+      </div>
+    </section>
+
+    <aside class="space-y-5">
+      <div class="card p-4">
+        <div class="mb-3 flex items-center justify-between">
+          <h2 class="section-title">热门问答</h2>
+          <a href="/qa" class="text-sm text-brand-700 hover:underline">更多 →</a>
+        </div>
+        <ul class="space-y-3">
+          {questions.slice(0, 4).map((q) => (
+            <li>
+              <a href={`/qa/${q.id}`} class="text-sm font-medium text-slate-900 hover:text-brand-700">{q.title}</a>
+              <div class="muted">{q.grade} · {q.answers?.length ?? 0} 个回答</div>
+            </li>
+          ))}
+          {questions.length === 0 && <li class="muted py-2">还没有讨论，来提第一个问题吧~</li>}
+        </ul>
+        <a href="/ask" class="btn-ghost mt-3 w-full">我要提问</a>
+      </div>
+
+      <div class="card p-4">
+        <div class="mb-3 flex items-center justify-between">
+          <h2 class="section-title">生活 Tips</h2>
+          <a href="/tips" class="text-sm text-brand-700 hover:underline">更多 →</a>
+        </div>
+        <ul class="space-y-3">
+          {tips.slice(0, 4).map((t) => (
+            <li>
+              <div class="flex items-center gap-2">
+                <span class="chip bg-amber-50 text-amber-700">{t.category}</span>
+                <span class="truncate text-sm font-medium text-slate-900">{t.title}</span>
+              </div>
+              <p class="muted line-clamp-2">{t.content}</p>
+            </li>
+          ))}
+          {tips.length === 0 && <li class="muted py-2">还没有 Tips，去投稿第一条吧~</li>}
+        </ul>
+      </div>
+    </aside>
+  </div>
+
+  <section class="card mt-6 overflow-hidden">
+    <div class="flex flex-col gap-4 border-l-4 border-brand-600 p-5 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:p-6">
+      <div class="min-w-0">
+        <h2 class="flex items-center gap-2 text-base font-bold text-slate-900">
+          <span class="text-xl">👋</span>关于创建者
+        </h2>
+        <p class="mt-2 text-sm leading-relaxed text-slate-600">
+          本站由 <b class="text-slate-900">浩歌</b> 创建并维护。如果你对站点有任何
+          <b class="text-slate-800">问题、建议</b>，或是有 <b class="text-slate-800">合作、交流</b>
+          的意向，欢迎随时联系我——每一条反馈我都会认真看。
+        </p>
+      </div>
+      <a
+        href="mailto:HAOGE-zgzj@foxmail.com"
+        class="btn-primary shrink-0 self-start whitespace-nowrap sm:self-center"
+        title="点击给创建者发邮件"
+      >
+        ✉️ HAOGE-zgzj@foxmail.com
+      </a>
+    </div>
+  </section>
+</Layout>

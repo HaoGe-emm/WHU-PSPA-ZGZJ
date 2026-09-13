@@ -1,0 +1,43 @@
+---
+interface Props {
+  type: 'evaluations' | 'resources' | 'tips' | 'guides' | 'questions' | 'answers';
+  id: string;
+}
+const { type, id } = Astro.props;
+---
+
+<button
+  class="report-btn chip text-slate-400 hover:bg-slate-100 hover:text-rose-600"
+  data-type={type}
+  data-id={id}
+  title="举报不当内容（累计 3 次自动隐藏）"
+>
+  举报
+</button>
+
+<script is:inline>
+  document.addEventListener('click', async function (e) {
+    const btn = e.target.closest('.report-btn');
+    if (!btn) return;
+    if (btn.dataset.done) return;
+    const reason = prompt('举报原因（可选）：', '内容不当');
+    if (reason === null) return;
+    try {
+      const res = await fetch('/api/report', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: btn.dataset.type, id: btn.dataset.id, reason }),
+      });
+      const json = await res.json();
+      btn.dataset.done = '1';
+      if (json.ok) {
+        btn.textContent = json.hidden ? '已隐藏' : `已举报(${json.report_count})`;
+        btn.classList.add('text-rose-500');
+      } else {
+        alert(json.error || '举报失败，请稍后再试');
+      }
+    } catch (err) {
+      alert('网络错误，举报失败');
+    }
+  });
+</script>

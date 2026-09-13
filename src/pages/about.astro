@@ -1,0 +1,48 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { SITE } from '../config';
+---
+
+<Layout title="关于本站" module="home">
+  <div class="mx-auto max-w-3xl">
+    <h1 class="text-2xl font-bold text-slate-900">关于{SITE.name}</h1>
+    <p class="muted mt-1">{SITE.fullName}</p>
+
+    <section class="card mt-5 p-5">
+      <h2 class="section-title mb-2">为什么做这个站</h2>
+      <p class="text-sm leading-relaxed text-slate-700">
+        政管院专业人数不多，很多信息只在一届届同学的口耳相传里：哪门课的老师给分友好、哪份笔记最有用、
+        保研政策今年有什么变化。人少，信息更容易断。这个站想做的事很简单——把这些东西存下来，
+        让下一届不用从零开始。
+      </p>
+    </section>
+
+    <section class="card mt-4 p-5">
+      <h2 class="section-title mb-2">你可以怎么参与</h2>
+      <ul class="space-y-2 text-sm text-slate-700">
+        <li>📘 <b>写课程评价</b>：在课程详情页打分留言，三分钟就能帮到下一届。</li>
+        <li>📂 <b>分享资料</b>：课件、笔记、作业模板，≤5MB 直接传，大的放网盘贴链接。</li>
+        <li>💬 <b>回答问题</b>：问答区里学弟学妹的困惑，你的一句话可能就够。</li>
+        <li>✍️ <b>投稿长文</b>：保研、考研、比赛、实习的经验，整理成 Markdown 发给我们。</li>
+        <li>🐱 <b>提意见</b>：哪里不好用，直接在问答区发帖，我们看得到。</li>
+      </ul>
+    </section>
+
+    <section class="card mt-4 p-5">
+      <h2 class="section-title mb-2">内容规则</h2>
+      <ul class="space-y-1.5 text-sm text-slate-700">
+        <li>· 请客观描述真实体验，禁止人身攻击、造谣与广告。</li>
+        <li>· 每条用户内容都有「举报」按钮，累计 3 次自动隐藏，管理员会复核。</li>
+        <li>· 涉及选课、保研、政策的关键信息，请以学院教务办正式通知为准。</li>
+      </ul>
+    </section>
+
+    <section class="card mt-4 p-5">
+      <h2 class="section-title mb-2">技术栈</h2>
+      <p class="text-sm text-slate-700">
+        Astro + TailwindCSS · Vercel 托管 · Supabase(PostgreSQL) · Cloudflare R2 · Twikoo · Pagefind。
+        代码开源，欢迎参与维护（详见仓库 README）。
+      </p>
+    </section>
+  </div>
+</Layout>

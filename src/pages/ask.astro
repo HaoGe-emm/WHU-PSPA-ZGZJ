@@ -1,0 +1,102 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { hasTwikoo } from '../lib/env';
+
+export const prerender = false;
+const presetGrade = Astro.url.searchParams.get('grade') ?? '';
+---
+
+<Layout title="我要提问" module="qa">
+  <div class="mx-auto max-w-2xl">
+    <h1 class="text-xl font-bold text-slate-900">我要提问</h1>
+    <p class="muted mb-4">描述清楚一点，回答率会高很多。想分享长文经验？也欢迎直接发在这里。</p>
+
+    <form id="ask-form" class="card space-y-4 p-5">
+      <div>
+        <label class="label" for="title">标题</label>
+        <input id="title" name="title" class="input" required placeholder="如：保研排名怎么算？专业前百分之多少比较稳？" />
+      </div>
+      <div>
+        <label class="label" for="body">详细描述</label>
+        <textarea id="body" name="body" rows="5" class="input" placeholder="背景、你已经查过的信息、想问的具体问题……"></textarea>
+      </div>
+      <div class="grid gap-3 sm:grid-cols-2">
+        <div>
+          <label class="label" for="grade">年级分类</label>
+          <select id="grade" name="grade" class="input">
+            {['大一', '大二', '大三', '大四', '研究生'].map((g) => (
+              <option value={g} selected={presetGrade === g}>{g}</option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label class="label" for="author">昵称</label>
+          <input id="author" name="author" class="input" placeholder="如：迷茫的大三狗" />
+        </div>
+      </div>
+      <div>
+        <label class="label" for="email">邮箱（选填，仅用于有人回复时通知）</label>
+        <input id="email" name="email" type="email" class="input" />
+      </div>
+      <p id="msg" class="text-sm"></p>
+      <button type="submit" class="btn-primary w-full">发布问题</button>
+      <p class="muted text-center text-xs">发布后可在问题页继续补充；不当内容将被举报隐藏。</p>
+    </form>
+  </div>
+
+  <script>
+    import { newOwnerToken, saveOwnerToken } from '../lib/owner-client';
+
+    const form = document.getElementById('ask-form') as HTMLFormElement;
+    const msg = document.getElementById('msg') as HTMLElement;
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      msg.textContent = '发布中…';
+      msg.className = 'text-sm text-slate-500';
+      const ownerToken = newOwnerToken();
+      const payload = {
+        title: (form as any).title.value.trim(),
+        body: (form as any).body.value.trim(),
+        grade: (form as any).grade.value,
+        author: (form as any).author.value.trim() || '匿名同学',
+        email: (form as any).email.value.trim(),
+        owner_token: ownerToken,
+      };
+      if (payload.title.length < 4) {
+        msg.textContent = '标题至少 4 个字';
+        msg.className = 'text-sm text-rose-600';
+        return;
+      }
+      try {
+        const res = await fetch('/api/questions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const json = await res.json();
+        if (!json.ok) {
+          msg.textContent = json.error || '发布失败';
+          msg.className = 'text-sm text-rose-600';
+          return;
+        }
+        const newId = String(json.item?.id ?? '');
+        if (newId) saveOwnerToken('questions', newId, ownerToken);
+        if (json.demo) {
+          try {
+            const arr = JSON.parse(localStorage.getItem('zg.questions') || '[]');
+            arr.unshift(json.item);
+            localStorage.setItem('zg.questions', JSON.stringify(arr));
+          } catch {}
+          msg.textContent = '发布成功！（演示模式保存在本地浏览器）';
+          msg.className = 'text-sm text-emerald-600';
+          setTimeout(() => (window.location.href = '/qa'), 1000);
+          return;
+        }
+        window.location.href = `/qa/${json.item.id}`;
+      } catch {
+        msg.textContent = '网络错误，请稍后再试';
+        msg.className = 'text-sm text-rose-600';
+      }
+    });
+  </script>
+</Layout>

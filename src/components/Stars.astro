@@ -1,0 +1,19 @@
+---
+interface Props {
+  value: number;
+  max?: number;
+  size?: 'sm' | 'md';
+  showValue?: boolean;
+}
+const { value, max = 5, size = 'sm', showValue = true } = Astro.props;
+const pct = Math.max(0, Math.min(100, (value / max) * 100));
+const w = size === 'sm' ? 'text-xs' : 'text-sm';
+---
+
+<span class={`inline-flex items-center gap-1 ${w}`} title={`${value} / ${max}`}>
+  <span class="relative inline-block leading-none">
+    <span class="text-slate-300">★★★★★</span>
+    <span class="absolute inset-0 overflow-hidden text-amber-400" style={`width:${pct}%`}>★★★★★</span>
+  </span>
+  {showValue && <span class="tabular-nums text-slate-500">{value || '-'}</span>}
+</span>

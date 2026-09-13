@@ -1,0 +1,41 @@
+---
+import '../styles/global.css';
+import SiteHeader from '../components/SiteHeader.astro';
+import SiteFooter from '../components/SiteFooter.astro';
+import MobileTabBar from '../components/MobileTabBar.astro';
+import { SITE } from '../config';
+
+interface Props {
+  title?: string;
+  description?: string;
+  module?: 'home' | 'courses' | 'resources' | 'qa' | 'guide' | 'tips' | 'search';
+  container?: boolean;
+}
+
+const { title, description = SITE.description, module = 'home', container = true } = Astro.props;
+const pageTitle = title ? `${title} · ${SITE.name}` : `${SITE.name} · ${SITE.tagline}`;
+---
+
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#35825f" />
+    <title>{pageTitle}</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body data-module={module} class="min-h-screen">
+    <SiteHeader />
+    <main class={container ? 'container-x py-5' : 'py-5'}>
+      <slot />
+    </main>
+    <SiteFooter />
+    <MobileTabBar />
+    <!-- 本人编辑 / 删除入口：持有本机令牌的内容会自动出现操作按钮 -->
+    <script>
+      import '../lib/owner-client';
+    </script>
+  </body>
+</html>

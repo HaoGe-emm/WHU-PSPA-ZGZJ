@@ -1,0 +1,209 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import ReportButton from '../../components/ReportButton.astro';
+import { getGuides } from '../../lib/data';
+import { GUIDE_CATEGORIES, GUIDE_SUB_CATEGORIES } from '../../lib/types';
+
+export const prerender = false;
+
+const category = Astro.url.searchParams.get('category') ?? '';
+const sub = Astro.url.searchParams.get('sub') ?? '';
+const q = (Astro.url.searchParams.get('q') ?? '').trim();
+const isRaising = category === '升学'; // 升学有子分类：保研 / 考研 / 留学 / 双学位、辅修及微专业
+
+const shared = await getGuides({ category: category || undefined, subcategory: sub || undefined, q: q || undefined });
+
+const chipHref = (c: string) => {
+  const p = new URLSearchParams();
+  if (c) p.set('category', c);
+  if (sub) p.set('sub', sub);
+  if (q) p.set('q', q);
+  const s = p.toString();
+  return s ? `/guide?${s}` : '/guide';
+};
+const subHref = (s: string) => {
+  const p = new URLSearchParams();
+  if (category) p.set('category', category);
+  if (s) p.set('sub', s);
+  if (q) p.set('q', q);
+  return `/guide?${p.toString()}`;
+};
+
+/** 演示模式下本地上传的文件没有真实地址 */
+const localUpload = (url: string) => url.startsWith('demo://');
+---
+
+<Layout title="发展指导中心" module="guide">
+  <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h1 class="text-xl font-bold text-slate-900">发展指导中心</h1>
+      <p class="muted">竞赛、升学、实用工具与其他——同学们分享的文档与网盘链接都在这里。</p>
+    </div>
+    <a href="/guide/upload" class="btn-primary shrink-0">+ 分享资料 / 经验</a>
+  </div>
+
+  <form method="get" class="mb-3 flex flex-wrap items-center gap-2">
+    <input type="hidden" name="category" value={category} />
+    {sub && <input type="hidden" name="sub" value={sub} />}
+    <input name="q" value={q} class="input max-w-sm flex-1" placeholder="搜索标题 / 简介关键词" />
+    <button type="submit" class="btn-primary">检索</button>
+    {q && <a href="/guide" class="btn-ghost">清除</a>}
+  </form>
+
+  <div class="mb-3 flex flex-wrap gap-2">
+    <a href={chipHref('')} class:list={['chip', !category ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-600']}>全部</a>
+    {GUIDE_CATEGORIES.map((c) => (
+      <a href={chipHref(c)} class:list={['chip', category === c ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-600']}>{c}</a>
+    ))}
+  </div>
+
+  {
+    isRaising && (
+      <div class="mb-5 flex flex-wrap gap-2 border-l-2 border-brand-200 pl-3">
+        <a href={subHref('')} class:list={['chip', !sub ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-600']}>升学 · 全部</a>
+        {GUIDE_SUB_CATEGORIES.map((s) => (
+          <a href={subHref(s)} class:list={['chip', sub === s ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-600']}>{s}</a>
+        ))}
+      </div>
+    )
+  }
+
+  <!-- 同学分享（用户提交，可点赞） -->
+  <section>
+    <h2 class="section-title mb-3 flex items-center gap-2">
+      <span class="inline-block h-4 w-1 rounded bg-amber-500"></span>同学分享
+      <span class="muted text-sm font-normal">（{shared.length} 条）</span>
+    </h2>
+    {
+      shared.length > 0 ? (
+        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" id="guide-grid">
+          {shared.map((t) => (
+            <article
+              class="card flex flex-col p-4"
+              data-guide-id={t.id}
+              data-owner={JSON.stringify({
+                table: 'guides',
+                id: t.id,
+                fields: {
+                  category: t.category,
+                  subcategory: t.subcategory ?? '',
+                  title: t.title,
+                  description: t.description ?? '',
+                  file_url: t.file_url,
+                  extract_code: t.extract_code ?? '',
+                  uploader_name: t.uploader_name,
+                  uploader_contact: t.uploader_contact ?? '',
+                },
+              })}
+            >
+              <div class="flex items-center gap-2">
+                <span class="chip bg-brand-50 text-brand-700">
+                  {t.category}{t.subcategory ? ` · ${t.subcategory}` : ''}
+                </span>
+                {t.vote_count >= 10 && <span class="chip bg-rose-50 text-rose-600">🔥 高赞</span>}
+              </div>
+              <h3 class="mt-2 font-semibold text-slate-900">{t.title}</h3>
+              {t.description && <p class="mt-1 flex-1 whitespace-pre-line text-sm text-slate-700">{t.description}</p>}
+              <div class="muted mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                <span>by {t.uploader_name}</span>
+                {t.uploader_contact && <span class="break-all">· 联系方式：{t.uploader_contact}</span>}
+              </div>
+              <div class="mt-3 flex items-center gap-2">
+                {
+                  localUpload(t.file_url) ? (
+                    <span class="btn-ghost px-3 py-1.5 text-xs">📎 已上传文件</span>
+                  ) : (
+                    <a href={t.file_url} target="_blank" rel="noreferrer" class="btn-ghost px-3 py-1.5 text-xs">
+                      {t.extract_code ? `🔗 打开（提取码 ${t.extract_code}）` : '🔗 打开链接'}
+                    </a>
+                  )
+                }
+                <button class="guide-vote btn-ghost px-3 py-1.5 text-xs" data-id={t.id}>
+                  👍 赞同 <span class="guide-vote-count tabular-nums">{t.vote_count}</span>
+                </button>
+                <div class="ml-auto"><ReportButton type="guides" id={t.id} /></div>
+              </div>
+            </article>
+          ))}
+        </div>
+      ) : (
+        <p class="muted rounded-lg border border-dashed border-slate-300 bg-slate-50 p-4">
+          还没有同学分享，点右上角「分享资料 / 经验」来发第一条~
+        </p>
+      )
+    }
+  </section>
+
+  <script is:inline>
+    // 点赞（localStorage 防重复 + 乐观更新，与 Tips 一致）
+    document.addEventListener('click', async (e) => {
+      const btn = e.target.closest('.guide-vote');
+      if (!btn) return;
+      const id = btn.dataset.id;
+      const key = 'zg.voted.guide.' + id;
+      if (localStorage.getItem(key)) {
+        btn.textContent = '已赞同 ✓';
+        btn.disabled = true;
+        return;
+      }
+      const span = btn.querySelector('.guide-vote-count');
+      if (span) span.textContent = String(Number(span.textContent || 0) + 1);
+      localStorage.setItem(key, '1');
+      btn.disabled = true;
+      try {
+        await fetch('/api/guides', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id }),
+        });
+      } catch {}
+    });
+    document.querySelectorAll('.guide-vote').forEach((b) => {
+      if (localStorage.getItem('zg.voted.guide.' + b.dataset.id)) {
+        b.textContent = '已赞同 ✓';
+        b.disabled = true;
+      }
+    });
+
+    // 演示模式：把本机提交的条目补到列表最前面
+    (function renderLocalGuides() {
+      let arr = [];
+      try {
+        arr = JSON.parse(localStorage.getItem('zg.guides') || '[]');
+      } catch {
+        return;
+      }
+      const grid = document.getElementById('guide-grid');
+      if (!arr.length || !grid) return;
+      const exist = new Set([...grid.querySelectorAll('[data-guide-id]')].map((n) => n.dataset.guideId));
+      const link = String(location.pathname + location.search);
+      for (const g of arr.filter((x) => x && x.id && !exist.has(x.id))) {
+        const el = document.createElement('article');
+        el.className = 'card flex flex-col p-4';
+        el.dataset.guideId = g.id;
+        const esc = (s) =>
+          String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        el.innerHTML =
+          '<div class="flex items-center gap-2"><span class="chip bg-brand-50 text-brand-700">' +
+          esc(g.category) +
+          (g.subcategory ? ' · ' + esc(g.subcategory) : '') +
+          '</span><span class="chip bg-slate-100 text-slate-500">本机提交</span></div>' +
+          '<h3 class="mt-2 font-semibold text-slate-900">' +
+          esc(g.title) +
+          '</h3>' +
+          (g.description ? '<p class="mt-1 flex-1 whitespace-pre-line text-sm text-slate-700">' + esc(g.description) + '</p>' : '') +
+          '<div class="muted mt-2 text-xs">by ' +
+          esc(g.uploader_name) +
+          (g.uploader_contact ? ' · 联系方式：' + esc(g.uploader_contact) : '') +
+          '</div>' +
+          '<div class="mt-3 flex items-center gap-2"><span class="btn-ghost px-3 py-1.5 text-xs">🔗 打开链接</span>' +
+          '<button class="guide-vote btn-ghost px-3 py-1.5 text-xs" data-id="' +
+          esc(g.id) +
+          '">👍 赞同 <span class="guide-vote-count">' +
+          Number(g.vote_count || 0) +
+          '</span></button></div>';
+        grid.prepend(el);
+      }
+    })();
+  </script>
+</Layout>

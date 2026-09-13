@@ -1,0 +1,164 @@
+---
+import Layout from '../../layouts/Layout.astro';
+
+export const prerender = false;
+const COURSE_CATS = ['通识必修课', '通识选修课', '公共基础课', '专业必修课', '专业选修课', '跨学院专业课'];
+---
+
+<Layout title="提交课程及评价" module="courses">
+  <div class="mx-auto max-w-2xl">
+    <nav class="muted mb-3"><a class="hover:text-brand-700" href="/courses">课程中心</a> / <span class="text-slate-700">提交课程及评价</span></nav>
+    <h1 class="text-xl font-bold text-slate-900">提交课程及其评价</h1>
+    <p class="muted mb-4">
+      填写课程名后：如果这门课已存在会自动关联；不存在则为你新建一门课程，再挂上你的评价。
+    </p>
+
+    <form id="course-form" class="card space-y-4 p-5">
+      <div class="grid gap-3 sm:grid-cols-2">
+        <div>
+          <label class="label" for="course_name">课程名（必填）</label>
+          <input id="course_name" name="course_name" class="input" placeholder="如：当代中国政治与政府" required />
+        </div>
+        <div>
+          <label class="label" for="course_category">课程类别（必选）</label>
+          <select id="course_category" name="course_category" class="input">
+            <option value="">请选择</option>
+            {COURSE_CATS.map((c) => <option value={c}>{c}</option>)}
+          </select>
+        </div>
+      </div>
+
+      <div class="rounded-lg border border-slate-200 bg-slate-50 p-3">
+        <p class="mb-3 text-sm font-medium text-slate-700">你的评价</p>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label class="label" for="teacher_name">任课教师（必填）</label>
+            <input id="teacher_name" name="teacher_name" class="input" placeholder="多位老师合授请用「；」隔开" required />
+          </div>
+          <div>
+            <label class="label" for="student_grade">你的成绩（百分制，必填）</label>
+            <input id="student_grade" name="student_grade" type="number" min="0" max="100" class="input" placeholder="如 88" required />
+          </div>
+        </div>
+        <div class="mt-3">
+          <label class="label" for="assessment">考核方式及任务类型（选填）</label>
+          <input id="assessment" name="assessment" class="input" placeholder="如 闭卷考试 + 小组报告" />
+        </div>
+        <div class="mt-3">
+          <label class="label">任务量（5=最多）</label>
+          <div class="star-input flex items-center gap-1 text-2xl leading-none" data-key="workload">
+            {[1, 2, 3, 4, 5].map((n) => (
+              <button type="button" class="text-slate-300 hover:text-amber-400" data-v={n} aria-label={`${n} 星`}>★</button>
+            ))}
+            <input type="hidden" name="workload" value="" />
+            <span class="ml-1 text-xs text-slate-400 star-label"></span>
+          </div>
+        </div>
+        <div class="mt-3">
+          <label class="label" for="comment">总体评价（必填）</label>
+          <textarea id="comment" name="comment" rows="4" class="input" placeholder="上课节奏、考核方式、给分情况、收获……"></textarea>
+        </div>
+        <div class="mt-3">
+          <label class="label" for="advice">学习建议（选填）</label>
+          <textarea id="advice" name="advice" rows="3" class="input" placeholder="复习方法、资料推荐、踩坑提醒……"></textarea>
+        </div>
+      </div>
+
+      <p id="msg" class="text-sm"></p>
+      <button type="submit" class="btn-primary w-full">提交</button>
+      <p class="muted text-center text-xs">评价默认匿名发布；只有你本机可以修改或删除自己提交的内容。</p>
+    </form>
+  </div>
+
+  <script>
+    import { newOwnerToken, saveOwnerToken } from '../../lib/owner-client';
+
+    const form = document.getElementById('course-form') as HTMLFormElement | null;
+    const msg = document.getElementById('msg');
+
+    document.querySelectorAll<HTMLElement>('.star-input').forEach((box) => {
+      const hidden = box.querySelector('input') as HTMLInputElement;
+      const label = box.querySelector('.star-label') as HTMLElement;
+      const btns = Array.from(box.querySelectorAll<HTMLButtonElement>('button'));
+      btns.forEach((b, i) => {
+        b.addEventListener('click', () => {
+          hidden.value = String(i + 1);
+          label.textContent = `${i + 1} 星`;
+          btns.forEach((x, j) => x.classList.toggle('text-amber-400', j <= i));
+          btns.forEach((x, j) => x.classList.toggle('text-slate-300', j > i));
+        });
+      });
+    });
+
+    form?.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      if (!msg) return;
+      const fd = new FormData(form);
+      const courseName = String(fd.get('course_name') || '').trim();
+      const courseCategory = String(fd.get('course_category') || '').trim();
+      const teacherInput = String(fd.get('teacher_name') || '').trim();
+      const workload = Number(fd.get('workload'));
+      const comment = String(fd.get('comment') || '').trim();
+
+      if (courseName.length < 2) { msg.textContent = '请填写课程名'; msg.className = 'text-sm text-rose-600'; return; }
+      if (!courseCategory) { msg.textContent = '请选择课程类别'; msg.className = 'text-sm text-rose-600'; return; }
+      if (!teacherInput) { msg.textContent = '请填写任课教师（多位用「；」隔开）'; msg.className = 'text-sm text-rose-600'; return; }
+      if (!workload) { msg.textContent = '请先完成「任务量」星级选择'; msg.className = 'text-sm text-rose-600'; return; }
+      if (!comment) { msg.textContent = '请填写总体评价'; msg.className = 'text-sm text-rose-600'; return; }
+
+      const names = teacherInput.split(/[;；]/).map((x) => x.trim()).filter(Boolean);
+      const ownerToken = newOwnerToken();
+
+      msg.textContent = '提交中…';
+      msg.className = 'text-sm text-slate-500';
+      try {
+        const res = await fetch('/api/courses', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            course_name: courseName,
+            course_category: courseCategory,
+            teacher_name: teacherInput,
+            teacher_names: names.join(';'),
+            student_grade: fd.get('student_grade') ? Number(fd.get('student_grade')) : null,
+            assessment: String(fd.get('assessment') || '').trim(),
+            workload,
+            comment,
+            advice: String(fd.get('advice') || '').trim(),
+            owner_token: ownerToken,
+          }),
+        });
+        const json = await res.json();
+        if (!json.ok) {
+          msg.textContent = json.error || '提交失败';
+          msg.className = 'text-sm text-rose-600';
+          return;
+        }
+        const itemId = String(json.item?.id ?? '');
+        const courseId = String(json.course?.id ?? '');
+        if (itemId) saveOwnerToken('evaluations', itemId, ownerToken);
+        if (json.demo) {
+          try {
+            const arr = JSON.parse(localStorage.getItem(`zg.evals.${courseId}`) || '[]');
+            arr.unshift(json.item);
+            localStorage.setItem(`zg.evals.${courseId}`, JSON.stringify(arr));
+          } catch {}
+          if (json.created && json.course) {
+            try {
+              const cs = JSON.parse(localStorage.getItem('zg.courses') || '[]');
+              if (!cs.some((c: any) => c.id === json.course.id)) cs.unshift(json.course);
+              localStorage.setItem('zg.courses', JSON.stringify(cs));
+            } catch {}
+          }
+        }
+        msg.textContent = json.created ? '已新建课程并提交评价 ✓' : '已关联到现有课程并提交评价 ✓';
+        msg.className = 'text-sm text-emerald-600';
+        const dest = json.demo && json.created ? '/courses?added=' + encodeURIComponent(courseName) : `/courses/${courseId}`;
+        setTimeout(() => { window.location.href = dest; }, 1200);
+      } catch {
+        msg.textContent = '网络错误，请稍后再试';
+        msg.className = 'text-sm text-rose-600';
+      }
+    });
+  </script>
+</Layout>

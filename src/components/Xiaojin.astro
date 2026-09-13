@@ -1,0 +1,205 @@
+---
+/**
+ * 智能陪伴助手「晓劲」
+ * - 有 /live2d/model.json 时加载 Live2D Cubism 模型
+ * - 否则使用内置 SVG 卡通猫（无需外部依赖，移动端也能秒开）
+ * - 支持：首次访问 / 深夜 / 点击 / 模块切换 / 闲置 30s 交互，右上角可关闭
+ */
+---
+
+<div id="xiaojin-root" class="fixed bottom-20 right-3 z-50 md:bottom-4 md:right-5">
+  <!-- 关闭后出现的召唤按钮 -->
+  <button
+    id="xiaojin-recall"
+    class="hidden h-10 w-10 rounded-full bg-brand-600 text-lg text-white shadow-lg"
+    title="召唤晓劲"
+    aria-label="召唤晓劲"
+  >🐱</button>
+
+  <div id="xiaojin-panel" class="relative">
+    <button
+      id="xiaojin-close"
+      class="absolute -right-1 -top-1 z-10 grid h-6 w-6 place-items-center rounded-full border border-slate-200 bg-white text-xs text-slate-500 shadow hover:bg-slate-100"
+      title="关闭"
+      aria-label="关闭晓劲"
+    >✕</button>
+
+    <!-- 气泡 -->
+    <div
+      id="xiaojin-bubble"
+      class="absolute bottom-full right-0 mb-2 hidden w-56 rounded-xl border border-slate-200 bg-white p-3 text-xs leading-relaxed text-slate-700 shadow-lg md:w-64"
+    >
+      <div class="absolute -bottom-1.5 right-6 h-3 w-3 rotate-45 border-b border-r border-slate-200 bg-white"></div>
+      <span id="xiaojin-text"></span>
+    </div>
+
+    <!-- 形象 -->
+    <button
+      id="xiaojin-body"
+      class="block h-20 w-20 transition-transform hover:scale-105 active:scale-95 md:h-[150px] md:w-[150px]"
+      title="点我聊聊"
+      aria-label="晓劲"
+    >
+      <div id="xiaojin-svg" class="h-full w-full">
+        <!-- 内置 SVG 看板娘（橘色中华田园猫） -->
+        <svg viewBox="0 0 200 200" class="h-full w-full drop-shadow-lg">
+          <ellipse cx="100" cy="186" rx="52" ry="8" fill="#000" opacity=".12"></ellipse>
+          <path d="M45 60 L55 20 L82 42 Z" fill="#F2A65A"></path>
+          <path d="M155 60 L145 20 L118 42 Z" fill="#F2A65A"></path>
+          <path d="M50 55 L58 30 L76 44 Z" fill="#F8C58C"></path>
+          <path d="M150 55 L142 30 L124 44 Z" fill="#F8C58C"></path>
+          <ellipse cx="100" cy="104" rx="62" ry="56" fill="#F2A65A"></ellipse>
+          <ellipse cx="100" cy="118" rx="44" ry="38" fill="#FBE3C4"></ellipse>
+          <!-- 额头虎斑（三杠） -->
+          <path d="M92 72 l4 16 M100 70 l0 18 M108 72 l-4 16" stroke="#D97B32" stroke-width="4" fill="none" stroke-linecap="round"></path>
+          <!-- 脸颊斑纹 -->
+          <path d="M62 104 l10 2 M60 116 l10 1" stroke="#D97B32" stroke-width="3.5" fill="none" stroke-linecap="round"></path>
+          <path d="M138 104 l-10 2 M140 116 l-10 1" stroke="#D97B32" stroke-width="3.5" fill="none" stroke-linecap="round"></path>
+          <ellipse id="xj-eye-l" cx="80" cy="98" rx="7" ry="9" fill="#2b2b2b"></ellipse>
+          <ellipse id="xj-eye-r" cx="120" cy="98" rx="7" ry="9" fill="#2b2b2b"></ellipse>
+          <circle cx="82.5" cy="95" r="2.4" fill="#fff"></circle>
+          <circle cx="122.5" cy="95" r="2.4" fill="#fff"></circle>
+          <path d="M94 112 q6 6 12 0" stroke="#2b2b2b" stroke-width="3" fill="none" stroke-linecap="round"></path>
+          <ellipse cx="68" cy="112" rx="9" ry="6" fill="#ffbcc7" opacity=".75"></ellipse>
+          <ellipse cx="132" cy="112" rx="9" ry="6" fill="#ffbcc7" opacity=".75"></ellipse>
+          <path d="M100 108 l-5 4 h10 z" fill="#e5859a"></path>
+          <path d="M38 100 h-18 M44 118 h-20 M162 100 h18 M156 118 h20" stroke="#cfd6d3" stroke-width="2" stroke-linecap="round"></path>
+          <path d="M168 150 q22 -6 14 -22 q-4 16 -22 14 z" fill="#F2A65A" stroke="#E8983F" stroke-width="2"></path>
+        </svg>
+      </div>
+      <div id="xiaojin-canvas" class="hidden h-full w-full"></div>
+    </button>
+  </div>
+</div>
+
+<script is:inline>
+  (function () {
+    var CORPUS_URL = '/xiaojin/corpus.json';
+    var root = document.getElementById('xiaojin-root');
+    var panel = document.getElementById('xiaojin-panel');
+    var bubble = document.getElementById('xiaojin-bubble');
+    var textEl = document.getElementById('xiaojin-text');
+    var body = document.getElementById('xiaojin-body');
+    var closeBtn = document.getElementById('xiaojin-close');
+    var recallBtn = document.getElementById('xiaojin-recall');
+    var svgBox = document.getElementById('xiaojin-svg');
+    var canvasBox = document.getElementById('xiaojin-canvas');
+    if (!root) return;
+
+    var corpus = null;
+    var hideTimer = null;
+    var idleTimer = null;
+    var module = document.body.dataset.module || 'home';
+
+    fetch(CORPUS_URL)
+      .then(function (r) { return r.json(); })
+      .then(function (j) { corpus = j; boot(); })
+      .catch(function () { boot(); });
+
+    function pick(arr) { return arr && arr.length ? arr[Math.floor(Math.random() * arr.length)] : ''; }
+
+    function say(msg, duration) {
+      if (!msg) return;
+      textEl.textContent = msg;
+      bubble.classList.remove('hidden');
+      clearTimeout(hideTimer);
+      hideTimer = setTimeout(function () { bubble.classList.add('hidden'); }, duration || 6000);
+    }
+
+    function isLateNight() {
+      var h = new Date().getHours();
+      return h >= 23 || h < 5;
+    }
+
+    function moduleGuide() {
+      if (!corpus) return;
+      var g = corpus.module_guides || {};
+      return g[module] || g.home;
+    }
+
+    function boot() {
+      var hidden = localStorage.getItem('xiaojin.hidden') === '1';
+      if (hidden) { showRecall(); return; }
+
+      var first = !localStorage.getItem('xiaojin.visited');
+      if (first) {
+        localStorage.setItem('xiaojin.visited', '1');
+        setTimeout(function () { say(pick(corpus && corpus.greetings) || '喵~我是晓劲，你的政管院向导！'); }, 800);
+      } else if (isLateNight()) {
+        setTimeout(function () { say(pick(corpus && corpus.late_night) || '这么晚了还在学习？注意休息喵~'); }, 1200);
+      } else if (module !== 'home') {
+        setTimeout(function () { say(moduleGuide()); }, 1200);
+      }
+
+      body.addEventListener('click', function () {
+        say(isLateNight() ? pick(corpus && corpus.late_night) : pick(corpus && corpus.tips) || '喵~');
+      });
+
+      // 闲置 30s
+      function resetIdle() {
+        clearTimeout(idleTimer);
+        idleTimer = setTimeout(function () {
+          if (document.visibilityState === 'visible') say(pick(corpus && corpus.idle) || '喵？你还在吗？');
+        }, 30000);
+      }
+      ['mousemove', 'keydown', 'scroll', 'touchstart'].forEach(function (ev) {
+        window.addEventListener(ev, resetIdle, { passive: true });
+      });
+      resetIdle();
+
+      tryLoadLive2D();
+    }
+
+    function showRecall() {
+      panel.classList.add('hidden');
+      recallBtn.classList.remove('hidden');
+    }
+    function showPanel() {
+      panel.classList.remove('hidden');
+      recallBtn.classList.add('hidden');
+      say('喵~我回来啦！');
+    }
+
+    closeBtn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      localStorage.setItem('xiaojin.hidden', '1');
+      showRecall();
+    });
+    recallBtn.addEventListener('click', function () {
+      localStorage.setItem('xiaojin.hidden', '0');
+      showPanel();
+    });
+
+    // 可选：如存在 /live2d/model.json 则加载 Live2D Cubism 模型
+    function tryLoadLive2D() {
+      fetch('/live2d/model.json', { method: 'HEAD' })
+        .then(function (r) {
+          if (!r.ok) throw new Error('no model');
+          var s = document.createElement('script');
+          s.src = 'https://cdn.jsdelivr.net/npm/pixi-live2d-display@0.5.0-ls-0.2.0/dist/index.min.js';
+          s.onload = function () {
+            svgBox.classList.add('hidden');
+            canvasBox.classList.remove('hidden');
+            var cv = document.createElement('canvas');
+            cv.id = 'xiaojin-live2d';
+            cv.style.width = '100%';
+            cv.style.height = '100%';
+            canvasBox.appendChild(cv);
+            var PIXI = window.PIXI;
+            if (PIXI && PIXI.live2d) {
+              PIXI.live2d.Live2DModel.from('/live2d/model.json').then(function (model) {
+                var app = new PIXI.Application({ view: cv, autoStart: true, backgroundAlpha: 0, resizeTo: canvasBox });
+                model.scale.set(0.16);
+                app.stage.addChild(model);
+              }).catch(function () {
+                canvasBox.classList.add('hidden');
+                svgBox.classList.remove('hidden');
+              });
+            }
+          };
+          document.head.appendChild(s);
+        })
+        .catch(function () { /* 无模型文件，保持 SVG 形象 */ });
+    }
+  })();
+</script>

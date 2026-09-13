@@ -1,0 +1,165 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import ReportButton from '../../components/ReportButton.astro';
+import { getTips } from '../../lib/data';
+import { TIP_CATEGORIES } from '../../lib/types';
+
+export const prerender = false;
+
+const category = Astro.url.searchParams.get('category') ?? '';
+const categories = [...TIP_CATEGORIES];
+const tips = await getTips({ category: category || undefined });
+---
+
+<Layout title="生活服务站" module="tips">
+  <div class="mb-4">
+    <h1 class="text-xl font-bold text-slate-900">生活服务站</h1>
+    <p class="muted">吃穿住行——前辈踩过的坑，你不用再踩一遍</p>
+  </div>
+
+  <div class="mb-4 flex flex-wrap gap-2">
+    <a href="/tips" class:list={['chip', !category ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-600']}>全部</a>
+    {categories.map((c) => (
+      <a href={`/tips?category=${encodeURIComponent(c)}`} class:list={['chip', category === c ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-600']}>{c}</a>
+    ))}
+  </div>
+
+  <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" id="tips-grid">
+    {
+      tips.map((t) => (
+        <article
+          class="card flex flex-col p-4"
+          data-id={t.id}
+          data-owner={JSON.stringify({
+            table: 'tips',
+            id: t.id,
+            fields: {
+              title: t.title,
+              category: t.category,
+              content: t.content ?? '',
+              location: t.location ?? '',
+              user_submitted: t.user_submitted ?? '',
+            },
+          })}
+        >
+          <div class="flex items-center gap-2">
+            <span class="chip bg-amber-50 text-amber-700">{t.category}</span>
+            {t.vote_count >= 10 && <span class="chip bg-rose-50 text-rose-600">🔥 高赞置顶</span>}
+          </div>
+          <h2 class="mt-2 font-semibold text-slate-900">{t.title}</h2>
+          <p class="mt-1 flex-1 whitespace-pre-line text-sm text-slate-700">{t.content}</p>
+          <div class="muted mt-2 flex items-center gap-2">
+            <span>📍 {t.location || '未标注'}</span>
+            <span>· by {t.user_submitted}</span>
+          </div>
+          <div class="mt-3 flex items-center gap-2">
+            <button class="vote-btn btn-ghost px-3 py-1.5 text-xs" data-id={t.id}>
+              👍 赞同 <span class="vote-count tabular-nums">{t.vote_count}</span>
+            </button>
+            <div class="ml-auto"><ReportButton type="tips" id={t.id} /></div>
+          </div>
+        </article>
+      ))
+    }
+    {tips.length === 0 && <p class="muted col-span-full py-10 text-center">这个分类还没有 Tips，点右下角投稿~</p>}
+  </div>
+
+  <!-- 浮动投稿按钮 -->
+  <button id="tip-fab" class="fixed bottom-24 left-4 z-40 rounded-full bg-brand-600 px-5 py-3 text-sm font-semibold text-white shadow-lg md:bottom-8 md:left-8">
+    + 投稿 Tips
+  </button>
+
+  <div id="tip-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
+    <form id="tip-form" class="w-full max-w-md rounded-xl bg-white p-5">
+      <h3 class="mb-3 text-lg font-semibold text-slate-900">投稿一条生活 Tips</h3>
+      <div class="space-y-3">
+        <div>
+          <label class="label" for="t-category">分类</label>
+          <select id="t-category" class="input">
+            {categories.map((c) => <option value={c} selected={category === c}>{c}</option>)}
+          </select>
+        </div>
+        <div>
+          <label class="label" for="t-title">标题</label>
+          <input id="t-title" class="input" placeholder="如：图书馆打印便宜一半" required />
+        </div>
+        <div>
+          <label class="label" for="t-content">具体内容</label>
+          <textarea id="t-content" rows="3" class="input" placeholder="说清楚在哪、多少钱、什么时间" required></textarea>
+        </div>
+        <div>
+          <label class="label" for="t-location">位置</label>
+          <input id="t-location" class="input" placeholder="如：图书馆一楼" />
+        </div>
+        <div>
+          <label class="label" for="t-name">你的昵称</label>
+          <input id="t-name" class="input" placeholder="选填" />
+        </div>
+      </div>
+      <p id="t-msg" class="mt-2 text-sm"></p>
+      <div class="mt-4 flex gap-2">
+        <button type="button" id="t-cancel" class="btn-ghost flex-1">取消</button>
+        <button type="submit" class="btn-primary flex-1">提交</button>
+      </div>
+      <p class="muted mt-2 text-center text-xs">点赞超过 10 次会自动置顶</p>
+    </form>
+  </div>
+
+  <script>
+    import { newOwnerToken, saveOwnerToken } from '../../lib/owner-client';
+
+    // 投票
+    document.addEventListener('click', async (e) => {
+      const btn = e.target.closest('.vote-btn');
+      if (!btn) return;
+      const id = btn.dataset.id;
+      const key = `zg.voted.${id}`;
+      if (localStorage.getItem(key)) { btn.textContent = '已赞同 ✓'; btn.disabled = true; return; }
+      const span = btn.querySelector('.vote-count');
+      span.textContent = String(Number(span.textContent || 0) + 1);
+      localStorage.setItem(key, '1');
+      btn.disabled = true;
+      try { await fetch('/api/tips', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) }); } catch {}
+    });
+    document.querySelectorAll('.vote-btn').forEach((b) => {
+      if (localStorage.getItem(`zg.voted.${b.dataset.id}`)) { b.textContent = '已赞同 ✓'; b.disabled = true; }
+    });
+
+    // 投稿弹窗
+    const fab = document.getElementById('tip-fab');
+    const modal = document.getElementById('tip-modal');
+    const form = document.getElementById('tip-form');
+    const msg = document.getElementById('t-msg');
+    const open = () => { modal.classList.remove('hidden'); modal.classList.add('flex'); };
+    const close = () => { modal.classList.add('hidden'); modal.classList.remove('flex'); };
+    fab.addEventListener('click', open);
+    document.getElementById('t-cancel').addEventListener('click', close);
+    modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      msg.textContent = '提交中…'; msg.className = 'mt-2 text-sm text-slate-500';
+      const ownerToken = newOwnerToken();
+      const payload = {
+        category: document.getElementById('t-category').value,
+        title: document.getElementById('t-title').value.trim(),
+        content: document.getElementById('t-content').value.trim(),
+        location: document.getElementById('t-location').value.trim(),
+        user_submitted: document.getElementById('t-name').value.trim() || '匿名同学',
+        owner_token: ownerToken,
+      };
+      try {
+        const res = await fetch('/api/tips', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        const json = await res.json();
+        if (!json.ok) { msg.textContent = json.error || '提交失败'; msg.className = 'mt-2 text-sm text-rose-600'; return; }
+        const newId = String(json.item?.id ?? '');
+        if (newId) saveOwnerToken('tips', newId, ownerToken);
+        if (json.demo) {
+          try { const arr = JSON.parse(localStorage.getItem('zg.tips') || '[]'); arr.unshift(json.item); localStorage.setItem('zg.tips', JSON.stringify(arr)); } catch {}
+        }
+        msg.textContent = '提交成功，感谢分享！'; msg.className = 'mt-2 text-sm text-emerald-600';
+        setTimeout(() => location.reload(), 900);
+      } catch { msg.textContent = '网络错误'; msg.className = 'mt-2 text-sm text-rose-600'; }
+    });
+  </script>
+</Layout>

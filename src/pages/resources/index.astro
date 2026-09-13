@@ -1,0 +1,132 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import ReportButton from '../../components/ReportButton.astro';
+import { getResources, getCourses } from '../../lib/data';
+import { RESOURCE_TYPES } from '../../lib/resources';
+
+export const prerender = false;
+
+const url = Astro.url;
+const courseId = url.searchParams.get('course_id') ?? '';
+const type = url.searchParams.get('type') ?? '';
+const q = url.searchParams.get('q') ?? '';
+
+const [resources, courses] = await Promise.all([getResources({ courseId: courseId || undefined, type: type || undefined, q: q || undefined }), getCourses()]);
+---
+
+<Layout title="学习资源库" module="resources">
+  <div class="mb-4 flex flex-wrap items-center gap-3">
+    <div>
+      <h1 class="text-xl font-bold text-slate-900">学习资源库</h1>
+      <p class="muted">课件 / 笔记 / 教材 / 作业模板 / 复习建议 / 试卷及习题 · 全部由同学自发分享</p>
+    </div>
+    <a href="/resources/upload" class="btn-primary ml-auto">+ 分享资料</a>
+  </div>
+
+  <form method="get" class="card mb-4 flex flex-wrap items-end gap-3 p-3">
+    <div class="min-w-[200px] flex-1">
+      <label class="label" for="q">关键词（标题 / 简介）</label>
+      <input id="q" name="q" class="input" placeholder="搜索标题或简介，如 期末 真题 复习" value={q} />
+    </div>
+    <div class="min-w-[200px] flex-1">
+      <label class="label" for="course_id">按课程筛选</label>
+      <select id="course_id" name="course_id" class="input">
+        <option value="">全部课程</option>
+        {courses.map((c) => <option value={c.id} selected={courseId === c.id}>{c.name}</option>)}
+      </select>
+    </div>
+    <div>
+      <label class="label" for="type">资源类型</label>
+      <select id="type" name="type" class="input">
+        <option value="">全部类型</option>
+        {RESOURCE_TYPES.map((t) => <option value={t} selected={type === t}>{t}</option>)}
+      </select>
+    </div>
+    <button class="btn-primary" type="submit">筛选</button>
+    <a href="/resources" class="btn-ghost">重置</a>
+    <span class="muted ml-auto" id="res-count">共 {resources.length} 份</span>
+  </form>
+
+  <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" id="res-grid">
+    {
+      resources.map((r) => (
+        <article
+          class="card flex flex-col p-4"
+          data-id={r.id}
+          data-owner={JSON.stringify({
+            table: 'resources',
+            id: r.id,
+            fields: {
+              title: r.title,
+              type: r.type,
+              description: r.description ?? '',
+              file_url: r.file_url ?? '',
+              extract_code: r.extract_code ?? '',
+              uploader_name: r.uploader_name ?? '',
+              uploader_contact: r.uploader_contact ?? '',
+            },
+          })}
+        >
+          <div class="flex items-start gap-2">
+            <span class="chip bg-brand-50 text-brand-700">{r.type}</span>
+            {r.is_verified && <span class="chip bg-emerald-50 text-emerald-700">已认证</span>}
+            <span class="muted ml-auto">{new Date(r.created_at).toLocaleDateString('zh-CN')}</span>
+          </div>
+          <h2 class="mt-2 font-semibold text-slate-900">{r.title}</h2>
+          <p class="muted mt-1 line-clamp-3 flex-1">{r.description}</p>
+          <div class="muted mt-2">
+            {r.course_name} · 由 {r.uploader_name} 分享
+            {r.file_size > 0 && <span> · {(r.file_size / 1024 / 1024).toFixed(2)}MB</span>}
+          </div>
+          {r.uploader_contact && (
+            <div class="mt-1 text-xs text-slate-500">
+              联系方式：<span class="break-all font-medium text-slate-700">{r.uploader_contact}</span>
+            </div>
+          )}
+
+          {(r.links && r.links.length > 0) ? (
+            <div class="mt-3 space-y-1.5">
+              {(r.links ?? []).map((lk, i) => (
+                <div class="flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 px-2 py-1.5">
+                  {r.links!.length > 1 && <span class="w-8 shrink-0 text-xs font-semibold text-slate-400">#{i + 1}</span>}
+                  <a href={lk.url} target="_blank" rel="noopener" class="btn-primary px-3 py-1.5 text-xs">打开链接</a>
+                  <button class="btn-ghost px-3 py-1.5 text-xs copy-btn" data-copy={lk.url}>复制链接</button>
+                  {lk.code && (
+                    <button class="btn-ghost px-3 py-1.5 text-xs copy-btn" data-copy={lk.code}>提取码 {lk.code}</button>
+                  )}
+                  {i === 0 && <span class="ml-auto"><ReportButton type="resources" id={r.id} /></span>}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div class="mt-3 flex flex-wrap items-center gap-2">
+              <a href={r.file_url} target="_blank" rel="noopener" class="btn-primary px-3 py-1.5 text-xs">打开链接</a>
+              <button class="btn-ghost px-3 py-1.5 text-xs copy-btn" data-copy={r.file_url}>复制链接</button>
+              {r.extract_code && (
+                <button class="btn-ghost px-3 py-1.5 text-xs copy-btn" data-copy={r.extract_code}>复制提取码 {r.extract_code}</button>
+              )}
+              <div class="ml-auto"><ReportButton type="resources" id={r.id} /></div>
+            </div>
+          )}
+        </article>
+      ))
+    }
+    {resources.length === 0 && <p class="muted col-span-full py-10 text-center">这个筛选条件下还没有资源，<a class="text-brand-700 hover:underline" href="/resources/upload">来当第一个分享者</a></p>}
+  </div>
+
+  <script is:inline>
+    document.addEventListener('click', async (e) => {
+      const btn = e.target.closest('.copy-btn');
+      if (!btn) return;
+      const text = btn.dataset.copy || '';
+      try {
+        await navigator.clipboard.writeText(text);
+        const old = btn.textContent;
+        btn.textContent = '已复制 ✓';
+        setTimeout(() => (btn.textContent = old), 1500);
+      } catch {
+        prompt('请手动复制：', text);
+      }
+    });
+  </script>
+</Layout>

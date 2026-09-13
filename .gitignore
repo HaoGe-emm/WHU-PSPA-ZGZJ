@@ -1,0 +1,12 @@
+node_modules
+dist
+.astro
+.env
+.env.local
+.vercel
+.DS_Store
+*.log
+.backup
+tmp
+tmp-g.html
+*.xlsx

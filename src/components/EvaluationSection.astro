@@ -1,0 +1,318 @@
+---
+import Stars from './Stars.astro';
+import ReportButton from './ReportButton.astro';
+import type { EvaluationView } from '../lib/data';
+import { summarize } from '../lib/data';
+
+interface Props {
+  courseId: string;
+  initial: EvaluationView[];
+  teachers: Array<{ id: string; name: string }>;
+  courseCategory?: string; // 该课程在课程库里的类别，作为下拉默认值
+}
+const { courseId, initial, teachers, courseCategory } = Astro.props;
+const COURSE_CATS = ['通识必修课', '通识选修课', '公共基础课', '专业必修课', '专业选修课', '跨学院专业课'];
+const sum = summarize(initial);
+---
+
+<section id="evaluations" class="card p-4 sm:p-5">
+  <div class="mb-3 flex flex-wrap items-center gap-3">
+    <h2 class="section-title">课程评价</h2>
+    <div class="flex items-center gap-3 text-xs text-slate-500">
+      <span>任务量 <b class="text-amber-500">{sum.workload || '-'}</b></span>
+      {sum.studentGrade > 0 && <span>均分 <b class="text-amber-500">{sum.studentGrade}</b></span>}
+      <span id="ev-count" class="muted">共 {sum.count} 条</span>
+    </div>
+  </div>
+
+  <div class="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+    请基于真实学习体验客观评价，理性表达。所有评价默认匿名发布，禁止人身攻击与不实信息，违规内容将被隐藏。
+  </div>
+
+  <!-- 评价提交表单 -->
+  <form
+    id="eval-form"
+    class="mb-5 space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3"
+    data-teachers={JSON.stringify(teachers)}
+  >
+    <div class="grid gap-3 sm:grid-cols-2">
+      <div>
+        <label class="label" for="ev-teacher-name">任课教师（必填）</label>
+        <input
+          id="ev-teacher-name"
+          name="teacher_name"
+          class="input"
+          placeholder="请输入老师姓名；多位老师合授请用「；」隔开"
+          maxlength="200"
+          required
+        />
+        <p class="mt-1 text-xs text-slate-400">如：叶娟丽；吕普生；陈刚 —— 多位老师请用中文分号「；」隔开</p>
+      </div>
+      <div>
+        <label class="label" for="ev-grade">你的成绩（百分制，必填）</label>
+        <input id="ev-grade" name="student_grade" type="number" min="0" max="100" class="input" placeholder="如 88" required />
+      </div>
+    </div>
+
+    <div>
+      <label class="label" for="ev-category">课程类型（必选）</label>
+      <select id="ev-category" name="course_category" class="input" required>
+        <option value="">请选择课程类型</option>
+        {COURSE_CATS.map((c) => <option value={c} selected={courseCategory === c}>{c}</option>)}
+      </select>
+      <p class="mt-1 text-xs text-slate-400">同名课程可能分通识 / 专业等不同类型，请按实际修读情况选择</p>
+    </div>
+
+    <div>
+      <label class="label" for="ev-assessment">考核方式及任务类型（选填）</label>
+      <input id="ev-assessment" name="assessment" class="input" placeholder="如 闭卷考试（期末60%+平时40%）+ 小组报告 / 读书笔记" maxlength="500" />
+    </div>
+
+    <div>
+      <label class="label">任务量（5=最多）</label>
+      <div class="star-input flex items-center gap-1 text-2xl leading-none" data-key="workload">
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button type="button" class="text-slate-300 hover:text-amber-400" data-v={n} aria-label={`${n} 星`}>★</button>
+        ))}
+        <input type="hidden" name="workload" value="" />
+        <span class="ml-1 text-xs text-slate-400 star-label"></span>
+      </div>
+    </div>
+
+    <div>
+      <label class="label" for="ev-comment">总体评价（必填）</label>
+      <textarea id="ev-comment" name="comment" rows="4" class="input" placeholder="上课节奏、考核方式、给分情况、收获……"></textarea>
+    </div>
+
+    <div>
+      <label class="label" for="ev-advice">学习建议（选填）</label>
+      <textarea id="ev-advice" name="advice" rows="3" class="input" placeholder="复习方法、资料推荐、踩坑提醒……越具体越帮人"></textarea>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-3">
+      <span class="text-xs text-slate-400">提交后默认匿名，无需填写昵称与邮箱</span>
+      <button type="submit" class="btn-primary ml-auto">提交评价</button>
+    </div>
+    <p id="ev-msg" class="text-xs"></p>
+  </form>
+
+  <!-- 评价列表 -->
+  <ul id="ev-list" class="divide-y divide-slate-100" data-course-id={courseId}>
+    {initial.map((e) => (
+      <li
+        class="py-3"
+        data-id={e.id}
+        data-owner={JSON.stringify({
+          table: 'evaluations',
+          id: e.id,
+          course_id: e.course_id,
+          fields: {
+            comment: e.comment,
+            advice: e.advice ?? '',
+            assessment: e.assessment ?? '',
+            workload: e.workload,
+            student_grade: e.student_grade,
+          },
+        })}
+      >
+        <div class="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+          <span class="font-medium text-slate-700">{e.user_identity}</span>
+          {e.teacher_name && <span class="chip bg-slate-100 text-slate-600">{e.teacher_name}</span>}
+          {e.student_grade != null && <span class="chip bg-brand-50 text-brand-700">成绩 {e.student_grade}</span>}
+          <span>{new Date(e.created_at).toLocaleDateString('zh-CN')}</span>
+          <span class="ml-auto flex items-center gap-2">
+            <span class="text-slate-400">任务量</span><Stars value={e.workload} />
+          </span>
+        </div>
+        {e.assessment && <p class="mt-1 text-xs text-slate-400">考核及任务：{e.assessment}</p>}
+        <p class="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-slate-700">{e.comment}</p>
+        {e.advice && <p class="mt-1.5 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-sm leading-relaxed text-emerald-800"><span class="font-medium">学习建议：</span>{e.advice}</p>}
+        <div class="mt-1"><ReportButton type="evaluations" id={e.id} /></div>
+      </li>
+    ))}
+    {initial.length === 0 && <li class="muted py-6 text-center">还没有评价，来当第一个吧~</li>}
+  </ul>
+</section>
+
+<script>
+  import { initOwnerUI, newOwnerToken, saveOwnerToken } from '../lib/owner-client';
+
+  const form = document.getElementById('eval-form') as HTMLFormElement | null;
+  const list = document.getElementById('ev-list') as HTMLUListElement | null;
+  const courseId = list?.dataset.courseId ?? '';
+  const msg = document.getElementById('ev-msg');
+
+  const STORE = `zg.evals.${courseId}`;
+  const localRead = (): any[] => {
+    try { return JSON.parse(localStorage.getItem(STORE) || '[]'); } catch { return []; }
+  };
+  const localSave = (arr: any[]) => localStorage.setItem(STORE, JSON.stringify(arr));
+
+  // 星级输入
+  document.querySelectorAll<HTMLElement>('.star-input').forEach((box) => {
+    const key = box.dataset.key!;
+    const hidden = box.querySelector('input') as HTMLInputElement;
+    const label = box.querySelector('.star-label') as HTMLElement;
+    const btns = Array.from(box.querySelectorAll<HTMLButtonElement>('button'));
+    btns.forEach((b, i) => {
+      b.addEventListener('click', () => {
+        hidden.value = String(i + 1);
+        label.textContent = `${i + 1} 星`;
+        btns.forEach((x, j) => (x.classList.toggle('text-amber-400', j <= i)));
+        btns.forEach((x, j) => (x.classList.toggle('text-slate-300', j > i)));
+      });
+    });
+  });
+
+  function escapeHtml(s: string) {
+    return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as any)[c]);
+  }
+
+  function renderItem(e: any) {
+    const li = document.createElement('li');
+    li.className = 'py-3';
+    li.dataset.id = e.id;
+    li.dataset.owner = JSON.stringify({
+      table: 'evaluations',
+      id: e.id,
+      course_id: e.course_id ?? courseId,
+      fields: {
+        comment: e.comment,
+        advice: e.advice ?? '',
+        assessment: e.assessment ?? '',
+        workload: e.workload,
+        student_grade: e.student_grade,
+      },
+    });
+    const teacherChip = e.teacher_name ? `<span class="chip bg-slate-100 text-slate-600">${escapeHtml(e.teacher_name)}</span>` : '';
+    const gradeChip = e.student_grade != null ? `<span class="chip bg-brand-50 text-brand-700">成绩 ${e.student_grade}</span>` : '';
+    const meta = (e.assessment ? `考核及任务：${escapeHtml(e.assessment)}` : '');
+    li.innerHTML = `
+      <div class="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+        <span class="font-medium text-slate-700">${escapeHtml(e.user_identity)}</span>
+        ${teacherChip}${gradeChip}
+        <span>${new Date(e.created_at).toLocaleDateString('zh-CN')}</span>
+        <span class="ml-auto text-amber-500">任务量 ${e.workload}</span>
+      </div>
+      ${meta ? `<p class="mt-1 text-xs text-slate-400">${meta}</p>` : ''}
+      <p class="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-slate-700">${escapeHtml(e.comment)}</p>
+      ${e.advice ? `<p class="mt-1.5 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-sm leading-relaxed text-emerald-800"><span class="font-medium">学习建议：</span>${escapeHtml(e.advice)}</p>` : ''}
+      <div class="mt-1"><span class="chip text-slate-400">新提交</span></div>`;
+    return li;
+  }
+
+  async function refresh() {
+    if (!list) return;
+    try {
+      const res = await fetch(`/api/evaluations?course_id=${courseId}`);
+      const json = await res.json();
+      if (json.ok && Array.isArray(json.items)) {
+        const locals = localRead();
+        const merged = [...locals, ...json.items];
+        const seen = new Set<string>();
+        const uniq = merged.filter((x) => (seen.has(x.id) ? false : (seen.add(x.id), true)));
+        list.innerHTML = '';
+        if (!uniq.length) list.innerHTML = '<li class="muted py-6 text-center">还没有评价，来当第一个吧~</li>';
+        uniq.forEach((e) => list.appendChild(renderItem(e)));
+        initOwnerUI(list as unknown as ParentNode); // 重新渲染后补上「编辑 / 删除」
+        const c = document.getElementById('ev-count');
+        if (c) c.textContent = `共 ${uniq.length} 条`;
+      }
+    } catch { /* 保持服务端渲染内容 */ }
+  }
+  refresh();
+
+  // 任课教师：手动输入，多位老师合授时用「；」隔开
+  const teacherList: Array<{ id: string; name: string }> = JSON.parse(form?.dataset.teachers || '[]');
+  const splitNames = (s: string) => String(s || '').split(/[;；]/).map((x) => x.trim()).filter(Boolean);
+
+  form?.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    if (!msg) return;
+    const fd = new FormData(form);
+    // 任课教师（必填）：支持「；」分隔多位老师
+    const teacherInput = String(fd.get('teacher_name') || '').trim();
+    if (!teacherInput) {
+      msg.textContent = '请填写任课教师姓名（多位老师请用「；」隔开）';
+      msg.className = 'text-xs text-rose-600';
+      return;
+    }
+    const names = splitNames(teacherInput);
+    const teacherNames = names.join(';');
+    // 能匹配到本院教师的自动关联（取第一个），否则整体作为自由填写姓名
+    const matched = names.map((n) => teacherList.find((t) => t.name === n) || null);
+    const firstMatched = matched.find((m) => m);
+    const teacherId = firstMatched ? firstMatched.id : '';
+    const teacherName = teacherId ? '' : teacherInput;
+    // 匿名编辑令牌：生成后随内容提交，本机留存一份，之后可凭它修改/删除自己的评价
+    const ownerToken = newOwnerToken();
+    const payload = {
+      course_id: courseId,
+      teacher_id: teacherId || null,
+      teacher_name: teacherName || null,
+      teacher_names: teacherNames,
+      course_category: String(fd.get('course_category') || '').trim(),
+      student_grade: fd.get('student_grade') ? Number(fd.get('student_grade')) : null,
+      assessment: String(fd.get('assessment') || '').trim(),
+      workload: Number(fd.get('workload')),
+      comment: String(fd.get('comment') || '').trim(),
+      advice: String(fd.get('advice') || '').trim(),
+      owner_token: ownerToken,
+    };
+    if (!payload.workload) {
+      msg.textContent = '请先完成「任务量」的星级选择';
+      msg.className = 'text-xs text-rose-600';
+      return;
+    }
+    if (!payload.comment) {
+      msg.textContent = '请填写总体评价';
+      msg.className = 'text-xs text-rose-600';
+      return;
+    }
+    // 课程类型必选
+    if (!payload.course_category) {
+      msg.textContent = '请选择课程类型';
+      msg.className = 'text-xs text-rose-600';
+      return;
+    }
+    // 成绩改为必填
+    if (payload.student_grade == null || Number.isNaN(payload.student_grade)) {
+      msg.textContent = '请填写你的成绩（百分制 0-100）';
+      msg.className = 'text-xs text-rose-600';
+      return;
+    }
+    msg.textContent = '提交中…';
+    msg.className = 'text-xs text-slate-500';
+    try {
+      const res = await fetch('/api/evaluations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json();
+      if (!json.ok) {
+        msg.textContent = json.error || '提交失败';
+        msg.className = 'text-xs text-rose-600';
+        return;
+      }
+      const itemId = String(json.item?.id ?? '');
+      if (itemId) saveOwnerToken('evaluations', itemId, ownerToken);
+      if (json.demo) {
+        const arr = localRead();
+        arr.unshift(json.item);
+        localSave(arr);
+      }
+      msg.textContent = '提交成功，感谢分享！（可在列表中编辑或删除）';
+      msg.className = 'text-xs text-emerald-600';
+      form.reset();
+      document.querySelectorAll<HTMLElement>('.star-input').forEach((box) => {
+        box.querySelectorAll('button').forEach((b) => { b.classList.add('text-slate-300'); b.classList.remove('text-amber-400'); });
+        (box.querySelector('.star-label') as HTMLElement).textContent = '';
+      });
+      refresh();
+    } catch {
+      msg.textContent = '网络错误，请稍后再试';
+      msg.className = 'text-xs text-rose-600';
+    }
+  });
+</script>

@@ -1,0 +1,35 @@
+---
+import { SITE } from '../config';
+---
+
+<footer class="mt-12 border-t border-slate-200 bg-white pb-24 pt-8 md:pb-8">
+  <div class="container-x space-y-4">
+    <div class="grid gap-6 text-sm text-slate-600 sm:grid-cols-3">
+      <div>
+        <div class="mb-2 font-semibold text-slate-900">{SITE.name}</div>
+        <p class="muted">{SITE.tagline}</p>
+      </div>
+      <div>
+        <div class="mb-2 font-semibold text-slate-900">快速入口</div>
+        <ul class="space-y-1">
+          <li><a class="hover:text-brand-700" href="/courses">课程信息中心</a></li>
+          <li><a class="hover:text-brand-700" href="/resources">学习资源库</a></li>
+          <li><a class="hover:text-brand-700" href="/qa">问答与经验</a></li>
+          <li><a class="hover:text-brand-700" href="/guide">发展指导中心</a></li>
+        </ul>
+      </div>
+      <div>
+        <div class="mb-2 font-semibold text-slate-900">关于</div>
+        <ul class="space-y-1">
+          <li><a class="hover:text-brand-700" href="/about">关于本站 / 投稿方式</a></li>
+          <li><a class="hover:text-brand-700" href="/admin">管理员后台</a></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="rounded-lg bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
+      <span class="font-semibold">免责声明：</span>{SITE.disclaimer}
+    </div>
+    <p class="muted text-center">© {new Date().getFullYear()} {SITE.name} · 由政管院同学自发维护 · 非官方站点</p>
+  </div>
+</footer>

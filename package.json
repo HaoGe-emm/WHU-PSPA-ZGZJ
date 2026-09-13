@@ -1,0 +1,28 @@
+{
+  "name": "zhengguan-zhijia",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "政管之珈 — 武汉大学政治与公共管理学院信息共享与经验传承平台",
+  "scripts": {
+    "dev": "astro dev",
+    "start": "astro dev",
+    "build": "astro build && pagefind --site .vercel/output/static",
+    "preview": "astro preview",
+    "astro": "astro"
+  },
+  "dependencies": {
+    "@astrojs/tailwind": "^5.1.5",
+    "@astrojs/vercel": "^7.8.2",
+    "@supabase/supabase-js": "^2.45.4",
+    "@tailwindcss/typography": "^0.5.20",
+    "astro": "^4.16.7",
+    "aws4fetch": "^1.0.20",
+    "bad-words": "^3.0.4",
+    "marked": "^18.0.12",
+    "tailwindcss": "^3.4.14"
+  },
+  "devDependencies": {
+    "pagefind": "^1.1.0"
+  }
+}

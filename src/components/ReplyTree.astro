@@ -1,0 +1,52 @@
+---
+import type { AnswerReply } from '../lib/types';
+
+interface Props {
+  replies: AnswerReply[];
+  answerId: string;
+}
+const { replies, answerId } = Astro.props;
+---
+
+<ul
+  class:list={[
+    'reply-list mt-2 space-y-1.5 border-l-2 border-slate-100 pl-3',
+    replies.length === 0 && 'hidden',
+  ]}
+  data-answer-id={answerId}
+>
+  {
+    replies.map((rp) => (
+      <li class="text-sm" data-reply-id={rp.id}>
+        <div class="muted text-xs">
+          <span class="font-medium text-slate-600">{rp.author}</span>
+          <span> · {new Date(rp.created_at).toLocaleDateString('zh-CN')}</span>
+        </div>
+        <p class="mt-0.5 whitespace-pre-line leading-relaxed text-slate-700">{rp.body}</p>
+        <div class="mt-1 flex items-center gap-2">
+          <button class="reply-vote btn-ghost px-2 py-0.5 text-[11px]" data-reply-id={rp.id}>
+            👍 <span class="reply-vote-count tabular-nums">{rp.vote_count ?? 0}</span>
+          </button>
+          <button class="reply-toggle btn-ghost px-2 py-0.5 text-[11px]">💬 回复</button>
+        </div>
+
+        {/* 子回复（递归） */}
+        <Astro.self replies={rp.replies ?? []} answerId={answerId} />
+
+        {/* 回复这条回复的表单 */}
+        <form
+          class="reply-form mt-2 hidden space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5"
+          data-answer-id={answerId}
+          data-parent-id={rp.id}
+        >
+          <input class="input reply-author text-sm" placeholder="你的昵称（选填）" maxlength="50" />
+          <textarea class="input reply-body text-sm" rows="2" placeholder="回复这条回复……" />
+          <div class="flex items-center gap-2">
+            <button type="submit" class="btn-primary px-3 py-1.5 text-xs">发表回复</button>
+            <span class="reply-msg text-xs" />
+          </div>
+        </form>
+      </li>
+    ))
+  }
+</ul>
