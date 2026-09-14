@@ -87,7 +87,7 @@ create table if not exists public.resources (
 -- -------------------------- 生活 Tips -------------------------
 create table if not exists public.tips (
   id             uuid primary key default gen_random_uuid(),
-  category       varchar(30) check (category in ('食堂', '打印', '快递', '交通', '其他')),
+  category       varchar(30) check (category in ('购物', '美食', '交通', '娱乐', '学习', '其他')),
   title          varchar(200) not null,
   content        text,
   location       varchar(200),
@@ -301,6 +301,11 @@ comment on column public.evaluations.owner_token is '匿名编辑令牌：提交
 alter table public.resources drop constraint if exists resources_type_check;
 alter table public.resources add constraint resources_type_check
   check (type in ('课件', '笔记', '教材', '作业模板', '复习建议', '试卷及习题'));
+
+-- 兼容升级：tips.category 分类约束从旧值（食堂/打印/快递/交通）更新为新值（购物/美食/交通/娱乐/学习/其他），可重复执行
+alter table public.tips drop constraint if exists tips_category_check;
+alter table public.tips add constraint tips_category_check
+  check (category in ('购物', '美食', '交通', '娱乐', '学习', '其他'));
 
 -- ============================================================
 -- RLS：anon 只读 + 受限插入；更新/删除仅 service_role
