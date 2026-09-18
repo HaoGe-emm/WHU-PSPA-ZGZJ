@@ -4,8 +4,9 @@ import vercel from '@astrojs/vercel/serverless';
 
 export default defineConfig({
   site: 'https://zhengguan-zhijia.vercel.app',
-  // hybrid：默认构建为静态页面；声明了 `export const prerender = false` 的页面/接口走 Vercel Serverless
-  output: 'hybrid',
+  // Astro 5：默认静态预渲染；声明了 `export const prerender = false` 的页面/接口走 Vercel Serverless
+  // （Astro 5 移除了 'hybrid'，static + 按页 prerender=false 等效）
+  output: 'static',
   // dev 服务器：监听所有地址。默认只绑到 IPv6 回环 [::1] 时，浏览器走 IPv4 的 localhost 会打不开
   server: {
     host: true,
