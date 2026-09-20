@@ -18,11 +18,14 @@ const isActive = (href: string) => path === href || (href !== '/' && path.starts
           <a
             href={item.href}
             class:list={[
-              'rounded-lg px-3 py-1.5 text-sm transition',
+              'relative rounded-lg px-3 py-1.5 text-sm transition',
               isActive(item.href) ? 'bg-brand-50 font-semibold text-brand-700' : 'text-slate-600 hover:bg-slate-100',
             ]}
           >
             {item.label}
+            {item.href === '/me' && (
+              <span id="me-unread-dot" class="absolute right-1.5 top-1.5 hidden h-2 w-2 rounded-full bg-rose-500"></span>
+            )}
           </a>
         ))
       }
@@ -48,3 +51,29 @@ const isActive = (href: string) => path === href || (href !== '/' && path.starts
     <a href="/resources/upload" class="btn-primary hidden shrink-0 px-3 py-1.5 text-xs sm:inline-flex">上传资料</a>
   </div>
 </header>
+
+<script is:inline>
+  // 「我的」未读红点：本机提交过的回答/回复若有新回复，则亮红点（只读，不标记已读）
+  (function () {
+    var dot = document.getElementById('me-unread-dot');
+    if (!dot) return;
+    var read = function (k) { try { return JSON.parse(localStorage.getItem(k) || '[]'); } catch (e) { return []; } };
+    var A = read('zg.myanswers');
+    var R = read('zg.myreplies');
+    if (!A.length && !R.length) return;
+    var answers = A.map(function (x) { return x.aid; }).filter(Boolean);
+    var replies = R.map(function (x) { return x.rid; }).filter(Boolean);
+    if (!answers.length && !replies.length) return;
+    fetch('/api/mine-activity', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ answers: answers, replies: replies })
+    }).then(function (r) { return r.json(); }).then(function (j) {
+      var seen = function (id) { return Number(localStorage.getItem('zg.replyseen.' + id) || '0'); };
+      var list = ((j && j.answers) || []).concat((j && j.replies) || []);
+      for (var i = 0; i < list.length; i++) {
+        if ((list[i].reply_count || 0) > seen(list[i].id)) { dot.classList.remove('hidden'); return; }
+      }
+    }).catch(function () {});
+  })();
+</script>
