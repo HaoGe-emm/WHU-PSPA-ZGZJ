@@ -474,6 +474,17 @@ function buildReplyTree(rows: AnswerReply[]): AnswerReply[] {
     if (parent) (parent.replies ??= []).push(node);
     else roots.push(node);
   }
+  // 每一层：点赞前三置顶（按赞数降序，赞相同按时间升序），其余按发布时间升序
+  const orderLevel = (list: AnswerReply[]) => {
+    const ranked = [...list].sort(
+      (a, b) => (b.vote_count ?? 0) - (a.vote_count ?? 0) || +new Date(a.created_at) - +new Date(b.created_at)
+    );
+    const top = ranked.slice(0, 3);
+    const rest = ranked.slice(3).sort((a, b) => +new Date(a.created_at) - +new Date(b.created_at));
+    list.splice(0, list.length, ...top, ...rest);
+    for (const n of list) if (n.replies?.length) orderLevel(n.replies);
+  };
+  orderLevel(roots);
   return roots;
 }
 
