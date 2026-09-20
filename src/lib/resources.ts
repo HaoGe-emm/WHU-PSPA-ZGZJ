@@ -31,6 +31,7 @@ export interface CreateResourceInput {
   file?: File | null;
   link?: string;
   extract_code?: string;
+  links?: { url: string; code?: string }[]; // 多对网盘链接+提取码（按顺序一一对应）
   owner_token?: string; // 匿名编辑令牌（浏览器生成，本人凭此修改/删除）
 }
 
@@ -58,6 +59,7 @@ export async function createResource(input: CreateResourceInput): Promise<Create
   let extractCode = String(input.extract_code ?? '').trim();
   let fileSize = 0;
   let notice: string | undefined;
+  let links: { url: string; code?: string }[] | null = null;
 
   if (input.file && input.file.size > 0) {
     if (input.file.size > MAX_UPLOAD_BYTES) {
@@ -82,12 +84,28 @@ export async function createResource(input: CreateResourceInput): Promise<Create
         return { ok: false, error: (err as Error).message };
       }
     }
-  } else if (input.link) {
-    const v = validateDriveLink(input.link, extractCode);
-    if (!v.ok) return { ok: false, error: v.error };
-    fileUrl = input.link.trim();
   } else {
-    return { ok: false, error: '请上传文件或填写网盘链接' };
+    // 网盘链接：支持多对（links 数组，按顺序一一对应），兼容单对（link/extract_code）
+    const pairs: { url: string; code: string }[] = [];
+    if (Array.isArray(input.links)) {
+      for (const p of input.links) {
+        const u = String(p?.url ?? '').trim();
+        if (u) pairs.push({ url: u, code: String(p?.code ?? '').trim() });
+      }
+    }
+    if (pairs.length === 0 && input.link) {
+      pairs.push({ url: String(input.link).trim(), code: extractCode });
+    }
+    if (pairs.length === 0) {
+      return { ok: false, error: '请上传文件或填写网盘链接' };
+    }
+    for (const p of pairs) {
+      const v = validateDriveLink(p.url, p.code);
+      if (!v.ok) return { ok: false, error: v.error };
+    }
+    fileUrl = pairs[0].url;
+    extractCode = pairs[0].code;
+    links = pairs;
   }
 
   const item: Resource = {
@@ -97,6 +115,7 @@ export async function createResource(input: CreateResourceInput): Promise<Create
     type: (RESOURCE_TYPES as readonly string[]).includes(input.type) ? (input.type as Resource['type']) : '笔记',
     file_url: fileUrl,
     extract_code: extractCode,
+    links,
     file_size: fileSize,
     uploader_name: String(input.uploader_name ?? '匿名同学').trim().slice(0, 50) || '匿名同学',
     uploader_contact: String(input.uploader_contact ?? '').trim().slice(0, 100),

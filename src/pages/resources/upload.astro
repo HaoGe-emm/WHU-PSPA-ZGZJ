@@ -67,8 +67,21 @@ const maxMb = Math.floor(MAX_UPLOAD_BYTES / 1024 / 1024);
         </div>
 
         <div id="mode-link" class="hidden space-y-3">
-          <input type="url" id="link" name="link" class="input" placeholder="https://pan.baidu.com/s/..." />
-          <input type="text" id="extract_code" name="extract_code" class="input" placeholder="提取码（网盘链接必填）" />
+          <p class="muted text-xs">最多可填 3 个网盘链接（每个链接对应一个提取码，留空即可跳过）</p>
+          <div class="space-y-2" id="link-pairs">
+            <div class="grid gap-2 sm:grid-cols-[1fr_7rem]">
+              <input type="url" class="input link-input" placeholder="网盘链接 1：https://pan.baidu.com/s/..." />
+              <input type="text" class="input code-input" placeholder="提取码 1" />
+            </div>
+            <div class="grid gap-2 sm:grid-cols-[1fr_7rem]">
+              <input type="url" class="input link-input" placeholder="网盘链接 2（选填）" />
+              <input type="text" class="input code-input" placeholder="提取码 2" />
+            </div>
+            <div class="grid gap-2 sm:grid-cols-[1fr_7rem]">
+              <input type="url" class="input link-input" placeholder="网盘链接 3（选填）" />
+              <input type="text" class="input code-input" placeholder="提取码 3" />
+            </div>
+          </div>
         </div>
       </fieldset>
 
@@ -95,8 +108,8 @@ const maxMb = Math.floor(MAX_UPLOAD_BYTES / 1024 / 1024);
   <script is:inline define:vars={{ maxBytes: MAX_UPLOAD_BYTES }}>
     const form = document.getElementById('upload-form');
     const fileInput = document.getElementById('file');
-    const link = document.getElementById('link');
-    const codeInput = document.getElementById('extract_code');
+    const linkInputs = Array.from(document.querySelectorAll('.link-input'));
+    const codeInputs = Array.from(document.querySelectorAll('.code-input'));
     const fileBox = document.getElementById('mode-file');
     const linkBox = document.getElementById('mode-link');
     const modal = document.getElementById('oversize-modal');
@@ -125,7 +138,7 @@ const maxMb = Math.floor(MAX_UPLOAD_BYTES / 1024 / 1024);
     document.getElementById('oversize-ok').addEventListener('click', () => {
       modal.classList.add('hidden');
       modal.classList.remove('flex');
-      link.focus();
+      linkInputs[0].focus();
     });
 
     form.addEventListener('submit', async (e) => {
@@ -146,12 +159,22 @@ const maxMb = Math.floor(MAX_UPLOAD_BYTES / 1024 / 1024);
       const ownerToken = genToken();
       fd.append('owner_token', ownerToken);
       if (mode === 'link') {
-        const l = String(fd.get('link') || '').trim();
-        if (!l) { msg.textContent = '请填写网盘链接'; msg.className = 'text-sm text-rose-600'; return; }
-        if (!/^https?:\/\//i.test(l)) { msg.textContent = '链接需以 http/https 开头'; msg.className = 'text-sm text-rose-600'; return; }
-        if (/pan\.baidu|quark|aliyundrive|weiyun|lanzou/i.test(l) && !String(fd.get('extract_code') || '').trim()) {
-          msg.textContent = '网盘链接必须填写提取码'; msg.className = 'text-sm text-rose-600'; return;
+        const pairs = [];
+        for (let i = 0; i < linkInputs.length; i++) {
+          const u = (linkInputs[i].value || '').trim();
+          const c = (codeInputs[i].value || '').trim();
+          if (u) pairs.push({ url: u, code: c });
         }
+        if (pairs.length === 0) { msg.textContent = '请至少填写一个网盘链接'; msg.className = 'text-sm text-rose-600'; return; }
+        for (const p of pairs) {
+          if (!/^https?:\/\//i.test(p.url)) { msg.textContent = '链接需以 http/https 开头'; msg.className = 'text-sm text-rose-600'; return; }
+          if (/pan\.baidu|quark|aliyundrive|weiyun|lanzou/i.test(p.url) && !p.code) {
+            msg.textContent = '网盘链接必须填写提取码'; msg.className = 'text-sm text-rose-600'; return;
+          }
+        }
+        fd.append('links', JSON.stringify(pairs));
+        fd.set('link', pairs[0].url);
+        fd.set('extract_code', pairs[0].code);
       } else {
         const f = fd.get('file');
         if (!f || f.size === 0) { msg.textContent = '请选择要上传的文件'; msg.className = 'text-sm text-rose-600'; return; }

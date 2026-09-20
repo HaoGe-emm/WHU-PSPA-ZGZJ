@@ -29,10 +29,25 @@ export const POST: APIRoute = async ({ request }) => {
     file: file instanceof File && file.size > 0 ? file : null,
     link: (form.get('link') as string) || undefined,
     extract_code: (form.get('extract_code') as string) || undefined,
+    links: parseLinks(form.get('links')),
     owner_token: (form.get('owner_token') as string) || undefined,
   });
   return json(result, result.ok ? 200 : 400);
 };
+
+/** 解析前端提交的多对链接 JSON：[{url,code}, ...] */
+function parseLinks(raw: FormDataEntryValue | null): { url: string; code?: string }[] | undefined {
+  if (raw == null) return undefined;
+  try {
+    const arr = JSON.parse(String(raw));
+    if (!Array.isArray(arr)) return undefined;
+    return arr
+      .filter((x) => x && typeof x.url === 'string' && x.url.trim())
+      .map((x) => ({ url: String(x.url).trim(), code: x.code ? String(x.code).trim() : undefined }));
+  } catch {
+    return undefined;
+  }
+}
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
