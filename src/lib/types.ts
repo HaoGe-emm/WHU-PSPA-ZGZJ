@@ -190,6 +190,7 @@ export interface Guide {
   description: string;
   file_url: string;
   extract_code: string;
+  links?: ResourceLink[] | null; // 多个下载地址（与提取码按顺序一一对应），主链接仍在 file_url/extract_code
   file_size: number;
   uploader_name: string;
   uploader_contact: string;

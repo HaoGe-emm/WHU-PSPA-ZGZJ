@@ -31,6 +31,12 @@ const subHref = (s: string) => {
 
 /** 演示模式下本地上传的文件没有真实地址 */
 const localUpload = (url: string) => url.startsWith('demo://');
+
+/** 取条目的全部下载链接：优先 links 数组（多对），否则回退主链接 */
+const guideLinks = (t: { file_url: string; extract_code?: string | null; links?: { url: string; code?: string }[] | null }) => {
+  if (Array.isArray(t.links) && t.links.length) return t.links;
+  return [{ url: t.file_url, code: t.extract_code ?? '' }];
+};
 ---
 
 <Layout title="发展指导中心" module="guide">
@@ -108,14 +114,20 @@ const localUpload = (url: string) => url.startsWith('demo://');
                 <span>by {t.uploader_name}</span>
                 {t.uploader_contact && <span class="break-all">· 联系方式：{t.uploader_contact}</span>}
               </div>
-              <div class="mt-3 flex items-center gap-2">
+              <div class="mt-3 flex flex-wrap items-center gap-2">
                 {
                   localUpload(t.file_url) ? (
                     <span class="btn-ghost px-3 py-1.5 text-xs">📎 已上传文件</span>
                   ) : (
-                    <a href={t.file_url} target="_blank" rel="noreferrer" class="btn-ghost px-3 py-1.5 text-xs">
-                      {t.extract_code ? `🔗 打开（提取码 ${t.extract_code}）` : '🔗 打开链接'}
-                    </a>
+                    guideLinks(t).map((lk, i) => (
+                      <a href={lk.url} target="_blank" rel="noreferrer" class="btn-ghost px-3 py-1.5 text-xs">
+                        {guideLinks(t).length > 1
+                          ? `🔗 链接 ${i + 1}${lk.code ? `（提取码 ${lk.code}）` : ''}`
+                          : lk.code
+                            ? `🔗 打开（提取码 ${lk.code}）`
+                            : '🔗 打开链接'}
+                      </a>
+                    ))
                   )
                 }
                 <button class="guide-vote btn-ghost px-3 py-1.5 text-xs" data-id={t.id}>

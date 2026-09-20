@@ -110,6 +110,7 @@ create table if not exists public.guides (
   description      text,
   file_url         varchar(500) not null,  -- ≤5MB 直传的 R2 地址，或网盘链接
   extract_code     varchar(20),      -- 网盘提取码
+  links            jsonb,            -- 全部下载地址：[{ "url": "...", "code": "..." }, ...]，与链接/提取码按顺序一一对应
   file_size        int default 0,    -- 字节，0 表示网盘链接
   uploader_name    varchar(50),
   uploader_contact varchar(100),     -- 联系方式（选填）
@@ -291,6 +292,7 @@ end $$;
 alter table public.evaluations add column if not exists teacher_names text;
 alter table public.evaluations add column if not exists course_category varchar(50);
 alter table public.resources add column if not exists links jsonb;
+alter table public.guides add column if not exists links jsonb;
 alter table public.answers add column if not exists vote_count int default 0;
 alter table public.answer_replies add column if not exists vote_count int default 0;
 alter table public.answer_replies add column if not exists parent_id uuid references public.answer_replies(id) on delete cascade;

@@ -42,7 +42,7 @@ const RESOURCE_COLS =
   'id, course_id, title, type, file_url, extract_code, links, file_size, uploader_name, uploader_contact, description, is_verified, report_count, is_hidden, created_at';
 const TIP_COLS = 'id, category, title, content, location, user_submitted, vote_count, report_count, is_hidden, created_at';
 const GUIDE_COLS =
-  'id, category, subcategory, title, description, file_url, extract_code, file_size, uploader_name, uploader_contact, vote_count, report_count, is_hidden, created_at';
+  'id, category, subcategory, title, description, file_url, extract_code, links, file_size, uploader_name, uploader_contact, vote_count, report_count, is_hidden, created_at';
 const QUESTION_COLS = 'id, title, body, grade, author, created_at, is_hidden, report_count';
 const ANSWER_COLS = 'id, question_id, body, author, created_at, vote_count, is_hidden, report_count';
 const REPLY_COLS = 'id, answer_id, parent_id, body, author, created_at, vote_count, is_hidden, report_count';
