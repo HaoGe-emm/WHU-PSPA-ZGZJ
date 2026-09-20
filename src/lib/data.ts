@@ -123,6 +123,79 @@ export async function getTeacherCourses(teacherId: string): Promise<Array<Course
     .map((r) => ({ ...r.courses, semester: r.semester }));
 }
 
+/* --------------------------- 教师检索（学院 + 外院合并） --------------------------- */
+
+export interface TeacherSearchItem {
+  name: string;
+  teacherId: string | null; // 学院老师才有 id（可跳 teachers/[id]）；外院老师为 null
+  isInternal: boolean;
+  title: string;
+  evalCount: number;
+  courseCount: number;
+}
+
+/** 从评价的 teacher_names / teacher_name 中拆出老师名 */
+function evalTeacherNames(e: { teacher_names?: string | null; teacher_name?: string | null }): string[] {
+  return (e.teacher_names || e.teacher_name || '')
+    .split(/[;；]/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+/** 搜索老师：学院老师（teachers 表）+ 评价里出现的外院老师，按名字合并去重 */
+export async function searchTeachers(keyword: string): Promise<TeacherSearchItem[]> {
+  const [teachers, evaluations] = await Promise.all([getTeachers(), getEvaluations()]);
+  const internalByName = new Map(teachers.map((t) => [t.name, t]));
+
+  const evalCount = new Map<string, number>();
+  const courseSets = new Map<string, Set<string>>();
+  for (const e of evaluations) {
+    for (const n of evalTeacherNames(e)) {
+      evalCount.set(n, (evalCount.get(n) ?? 0) + 1);
+      if (e.course_id) {
+        let s = courseSets.get(n);
+        if (!s) courseSets.set(n, (s = new Set()));
+        s.add(e.course_id);
+      }
+    }
+  }
+
+  const names = new Set<string>([...internalByName.keys(), ...evalCount.keys()]);
+  const kw = keyword.trim().toLowerCase();
+  const items: TeacherSearchItem[] = [];
+  for (const name of names) {
+    if (kw && !name.toLowerCase().includes(kw)) continue;
+    const t = internalByName.get(name);
+    items.push({
+      name,
+      teacherId: t?.id ?? null,
+      isInternal: !!t,
+      title: t?.title ?? '',
+      evalCount: evalCount.get(name) ?? 0,
+      courseCount: courseSets.get(name)?.size ?? 0,
+    });
+  }
+  items.sort((a, b) => b.evalCount - a.evalCount || a.name.localeCompare(b.name, 'zh'));
+  return items;
+}
+
+/** 按老师名字聚合：学院老师记录（可选）+ 其全部评价 + 反查课程 */
+export async function getTeacherByNameAggregate(name: string): Promise<{
+  name: string;
+  internal: Teacher | null;
+  courses: Array<Course & { semester?: string }>;
+  evaluations: EvaluationView[];
+}> {
+  const [teachers, evaluations, courses] = await Promise.all([getTeachers(), getEvaluations(), getCourses()]);
+  const internal = teachers.find((t) => t.name === name) ?? null;
+
+  const evals = evaluations.filter((e) => evalTeacherNames(e).includes(name));
+  const courseIds = new Set(evals.map((e) => e.course_id).filter(Boolean) as string[]);
+  const related = courses.filter((c) => courseIds.has(c.id));
+
+  return { name, internal, courses: related, evaluations: evals };
+}
+
 /* ------------------------------- 评价 ------------------------------- */
 
 export async function getEvaluations(opts: { courseId?: string; teacherId?: string } = {}): Promise<EvaluationView[]> {

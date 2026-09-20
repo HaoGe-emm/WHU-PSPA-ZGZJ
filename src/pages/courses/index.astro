@@ -1,14 +1,16 @@
 ---
 import Layout from '../../layouts/Layout.astro';
-import { getCourses, getEvaluations, getTeachers, summarize } from '../../lib/data';
+import { getCourses, getEvaluations, getTeachers, searchTeachers, summarize } from '../../lib/data';
 
 export const prerender = false;
 
 const url = Astro.url;
 const q = (url.searchParams.get('q') ?? '').trim();
 const category = url.searchParams.get('category') ?? '';
+const tab = url.searchParams.get('tab') ?? ''; // '' = 课程；'teachers' = 教师
 
 const [courses, evaluations, teachers] = await Promise.all([getCourses(), getEvaluations(), getTeachers()]);
+const teacherItems = tab === 'teachers' ? await searchTeachers(q) : [];
 
 const byCourse = new Map<string, ReturnType<typeof summarize>>();
 for (const e of evaluations) {
@@ -37,66 +39,129 @@ const categories = [
   <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
     <div>
       <h1 class="text-xl font-bold text-slate-900">课程信息中心</h1>
-      <p class="muted">按类别筛选，或直接搜索课程名 / 课程代码。评价仅代表提交者个人体验。</p>
+      <p class="muted">查课程评价、找老师——学院老师与评价里的外院老师都可检索。</p>
     </div>
     <a href="/courses/submit" class="btn-primary shrink-0">+ 提交课程及评价</a>
   </div>
 
-  <form method="get" class="card mb-4 flex flex-wrap items-end gap-3 p-3">
-    <div class="min-w-[200px] flex-1">
-      <label class="label" for="q">搜索</label>
-      <input id="q" name="q" value={q} class="input" placeholder="课程名 / 课程代码" />
-    </div>
-    <div>
-      <label class="label" for="category">课程类别</label>
-      <select id="category" name="category" class="input">
-        <option value="">全部</option>
-        {categories.map((c) => <option value={c} selected={category === c}>{c}</option>)}
-      </select>
-    </div>
-    <button class="btn-primary" type="submit">筛选</button>
-    <a href="/courses" class="btn-ghost">重置</a>
-    <span class="muted ml-auto">共 {filtered.length} 门课程</span>
-  </form>
+  <!-- 课程 / 教师 切换 -->
+  <div class="mb-4 inline-flex rounded-lg border border-slate-200 bg-white p-1">
+    <a
+      href="/courses"
+      class:list={['rounded-md px-4 py-1.5 text-sm', tab !== 'teachers' ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100']}
+    >课程</a>
+    <a
+      href="/courses?tab=teachers"
+      class:list={['rounded-md px-4 py-1.5 text-sm', tab === 'teachers' ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100']}
+    >教师</a>
+  </div>
 
-  <p class="muted mb-4 text-xs leading-relaxed">
-    以下网站也有许多课程信息（针对全校，本院课程信息很少）：
-    <br />1. 淘课啦 <a href="https://whucourses.cn/" target="_blank" rel="noopener" class="text-brand-700 hover:underline">https://whucourses.cn/</a>
-    <br />2. WHUSB（已改为 Luotopia）传送门：<a href="https://www.whu.sb/" target="_blank" rel="noopener" class="text-brand-700 hover:underline">https://www.whu.sb/</a>
-  </p>
+  {
+    tab === 'teachers' ? (
+      <>
+        <form method="get" class="card mb-4 flex flex-wrap items-end gap-3 p-3">
+          <input type="hidden" name="tab" value="teachers" />
+          <div class="min-w-[240px] flex-1">
+            <label class="label" for="q">搜索老师</label>
+            <input id="q" name="q" value={q} class="input" placeholder="输入老师姓名，如：储昭华 / 邓芳玲" />
+          </div>
+          <button class="btn-primary" type="submit">搜索</button>
+          <a href="/courses?tab=teachers" class="btn-ghost">重置</a>
+          <span class="muted ml-auto">共 {teacherItems.length} 位老师</span>
+        </form>
 
-  <div id="course-grid" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-    {
-      filtered.map((c) => {
-        const s = byCourse.get(c.id) ?? { count: 0, grading: 0, workload: 0, teaching: 0 };
-        return (
-          <a href={`/courses/${c.id}`} class="card flex flex-col p-4 transition hover:border-brand-300 hover:shadow-md">
-            <div class="flex items-start gap-2">
-              <div class="min-w-0 flex-1">
-                <div class="truncate font-semibold text-slate-900">{c.name}</div>
+        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {teacherItems.map((t) => (
+            <a
+              href={t.teacherId ? `/teachers/${t.teacherId}` : `/teachers/by-name?name=${encodeURIComponent(t.name)}`}
+              class="card flex flex-col p-4 transition hover:border-brand-300 hover:shadow-md"
+            >
+              <div class="flex items-start gap-2">
+                <div class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-100 text-base font-bold text-brand-700">
+                  {t.name.slice(0, 1)}
+                </div>
+                <div class="min-w-0 flex-1">
+                  <div class="truncate font-semibold text-slate-900">{t.name}</div>
+                  <div class="muted truncate text-xs">
+                    {t.title || (t.isInternal ? '学院教师' : '外院教师')}
+                  </div>
+                </div>
+                {!t.isInternal && <span class="chip bg-amber-50 text-amber-700">外院</span>}
               </div>
-              <span class="chip bg-brand-50 text-brand-700">{c.category}</span>
-            </div>
-            <div class="muted mt-3 flex items-center gap-2">
-              <span>{s.count} 条评价</span>
-            </div>
-          </a>
-        );
-      })
-    }
-    {filtered.length === 0 && <p class="muted col-span-full py-10 text-center">没有匹配的课程，换个关键词试试~</p>}
-  </div>
+              <div class="muted mt-3 flex items-center gap-3 text-xs">
+                <span>{t.evalCount} 条评价</span>
+                <span>{t.courseCount} 门课程</span>
+              </div>
+            </a>
+          ))}
+        </div>
+        {teacherItems.length === 0 && (
+          <p class="muted rounded-lg border border-dashed border-slate-300 bg-slate-50 p-10 text-center">
+            {q ? `没有找到「${q}」相关的老师，换个名字试试~` : '输入老师姓名开始搜索'}
+          </p>
+        )}
+      </>
+    ) : (
+      <>
+        <form method="get" class="card mb-4 flex flex-wrap items-end gap-3 p-3">
+          <div class="min-w-[200px] flex-1">
+            <label class="label" for="q">搜索</label>
+            <input id="q" name="q" value={q} class="input" placeholder="课程名 / 课程代码" />
+          </div>
+          <div>
+            <label class="label" for="category">课程类别</label>
+            <select id="category" name="category" class="input">
+              <option value="">全部</option>
+              {categories.map((c) => <option value={c} selected={category === c}>{c}</option>)}
+            </select>
+          </div>
+          <button class="btn-primary" type="submit">筛选</button>
+          <a href="/courses" class="btn-ghost">重置</a>
+          <span class="muted ml-auto">共 {filtered.length} 门课程</span>
+        </form>
 
-  <div class="card mt-5 p-4">
-    <h2 class="section-title mb-2">教师一览</h2>
-    <div class="flex flex-wrap gap-2">
-      {teachers.map((t) => (
-        <a href={`/teachers/${t.id}`} class="chip bg-slate-100 text-slate-700 hover:bg-brand-50 hover:text-brand-700">
-          {t.name} · {t.title}
-        </a>
-      ))}
-    </div>
-  </div>
+        <p class="muted mb-4 text-xs leading-relaxed">
+          以下网站也有许多课程信息（针对全校，本院课程信息很少）：
+          <br />1. 淘课啦 <a href="https://whucourses.cn/" target="_blank" rel="noopener" class="text-brand-700 hover:underline">https://whucourses.cn/</a>
+          <br />2. WHUSB（已改为 Luotopia）传送门：<a href="https://www.whu.sb/" target="_blank" rel="noopener" class="text-brand-700 hover:underline">https://www.whu.sb/</a>
+        </p>
+
+        <div id="course-grid" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {
+            filtered.map((c) => {
+              const s = byCourse.get(c.id) ?? { count: 0, grading: 0, workload: 0, teaching: 0 };
+              return (
+                <a href={`/courses/${c.id}`} class="card flex flex-col p-4 transition hover:border-brand-300 hover:shadow-md">
+                  <div class="flex items-start gap-2">
+                    <div class="min-w-0 flex-1">
+                      <div class="truncate font-semibold text-slate-900">{c.name}</div>
+                    </div>
+                    <span class="chip bg-brand-50 text-brand-700">{c.category}</span>
+                  </div>
+                  <div class="muted mt-3 flex items-center gap-2">
+                    <span>{s.count} 条评价</span>
+                  </div>
+                </a>
+              );
+            })
+          }
+          {filtered.length === 0 && <p class="muted col-span-full py-10 text-center">没有匹配的课程，换个关键词试试~</p>}
+        </div>
+
+        <div class="card mt-5 p-4">
+          <h2 class="section-title mb-2">教师一览</h2>
+          <p class="muted mb-2 text-xs">学院老师共 {teachers.length} 位；想搜评价里的外院老师，请点上方「教师」标签。</p>
+          <div class="flex flex-wrap gap-2">
+            {teachers.map((t) => (
+              <a href={`/teachers/${t.id}`} class="chip bg-slate-100 text-slate-700 hover:bg-brand-50 hover:text-brand-700">
+                {t.name} · {t.title}
+              </a>
+            ))}
+          </div>
+        </div>
+      </>
+    )
+  }
 
   <script is:inline>
     // 演示模式：把本机新建的课程补进列表

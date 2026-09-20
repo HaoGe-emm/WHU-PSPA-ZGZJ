@@ -1,0 +1,144 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import Stars from '../../components/Stars.astro';
+import ReportButton from '../../components/ReportButton.astro';
+import { getTeacherByNameAggregate, summarize } from '../../lib/data';
+
+export const prerender = false;
+
+const name = (Astro.url.searchParams.get('name') ?? '').trim();
+if (!name) return Astro.redirect('/courses?tab=teachers');
+
+const agg = await getTeacherByNameAggregate(name);
+if (!agg.evaluations.length && !agg.internal) {
+  return Astro.redirect('/courses?tab=teachers');
+}
+
+const sum = summarize(agg.evaluations);
+
+// 评价按课程分组（用评价自带的 course_name）
+const groups = new Map<string, typeof agg.evaluations>();
+for (const e of agg.evaluations) {
+  const key = e.course_id || '__unspecified__';
+  if (!groups.has(key)) groups.set(key, []);
+  groups.get(key)!.push(e);
+}
+const courseGroups = [...groups.entries()].map(([courseId, items]) => ({
+  courseId,
+  courseName: items[0]?.course_name || '未关联课程',
+  items,
+  summary: summarize(items),
+}));
+---
+
+<Layout title={`${name} · 教师`} module="courses">
+  <nav class="muted mb-3">
+    <a class="hover:text-brand-700" href="/courses?tab=teachers">教师检索</a> / <span class="text-slate-700">{name}</span>
+  </nav>
+
+  <section class="card p-5">
+    <div class="flex flex-wrap items-center gap-4">
+      <div class="grid h-16 w-16 place-items-center rounded-full bg-brand-100 text-xl font-bold text-brand-700">
+        {name.slice(0, 1)}
+      </div>
+      <div class="min-w-0 flex-1">
+        <h1 class="text-2xl font-bold text-slate-900">{name}</h1>
+        <p class="muted">
+          {agg.internal ? `${agg.internal.title} · ${agg.internal.research}` : '外院教师（来自同学提交的评价）'}
+        </p>
+      </div>
+      <div class="flex gap-4 text-center">
+        <div><div class="text-xl font-bold text-amber-500">{sum.workload || '-'}</div><div class="muted">任务量</div></div>
+        <div><div class="text-xl font-bold text-amber-500">{sum.studentGrade || '-'}</div><div class="muted">学生均分</div></div>
+      </div>
+    </div>
+
+    {agg.internal ? (
+      <>
+        <p class="mt-4 text-sm leading-relaxed text-slate-700">{agg.internal.intro}</p>
+        <p class="muted mt-2">邮箱：{agg.internal.email}</p>
+        <a href={`/teachers/${agg.internal.id}`} class="mt-3 inline-block text-sm text-brand-700 hover:underline">查看完整教师主页 →</a>
+      </>
+    ) : (
+      <p class="mt-4 rounded-lg bg-slate-50 p-3 text-sm text-slate-500">
+        这位老师尚未收录到学院教师库，暂无简介信息。以下是同学提交评价中涉及 TA 的全部课程与评价。
+      </p>
+    )}
+  </section>
+
+  <div class="mt-5 grid gap-5 lg:grid-cols-3">
+    <section class="card p-4 lg:col-span-1">
+      <h2 class="section-title mb-2">任课课程（{agg.courses.length}）</h2>
+      <ul class="space-y-2">
+        {agg.courses.map((c) => (
+          <li>
+            <a href={`/courses/${c.id}`} class="block rounded-lg border border-slate-100 p-2.5 hover:border-brand-300">
+              <div class="truncate text-sm font-medium text-slate-900">{c.name}</div>
+              <div class="muted text-xs">{c.category}</div>
+            </a>
+          </li>
+        ))}
+        {agg.courses.length === 0 && <li class="muted">暂无课程记录</li>}
+      </ul>
+    </section>
+
+    <section class="card p-4 lg:col-span-2">
+      <h2 class="section-title mb-1">课程评价（{sum.count} 条）</h2>
+      <p class="muted mb-3">按课程分组，展示涉及 {name} 的评价。</p>
+      {courseGroups.length === 0 && <p class="muted py-6 text-center">还没有关于这位老师的评价</p>}
+      <div class="space-y-4">
+        {courseGroups.map((g) => (
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              {g.courseId !== '__unspecified__' ? (
+                <a href={`/courses/${g.courseId}`} class="font-semibold text-slate-900 hover:text-brand-700">{g.courseName}</a>
+              ) : (
+                <span class="font-semibold text-slate-900">{g.courseName}</span>
+              )}
+              <span class="ml-auto text-xs text-slate-500">
+                {g.summary.count} 条
+                {g.summary.workload > 0 && <> · 任务量 <b class="text-amber-500">{g.summary.workload}</b></>}
+                {g.summary.studentGrade > 0 && <> · 均分 <b class="text-amber-500">{g.summary.studentGrade}</b></>}
+              </span>
+            </div>
+            <ul class="mt-2 divide-y divide-slate-100">
+              {g.items.map((e) => (
+                <li
+                  class="py-2"
+                  data-owner={JSON.stringify({
+                    table: 'evaluations',
+                    id: e.id,
+                    course_id: e.course_id,
+                    fields: {
+                      comment: e.comment,
+                      advice: e.advice ?? '',
+                      assessment: e.assessment ?? '',
+                      workload: e.workload,
+                      student_grade: e.student_grade,
+                    },
+                  })}
+                >
+                  <div class="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                    <span>{new Date(e.created_at).toLocaleDateString('zh-CN')}</span>
+                    {e.student_grade != null && <span class="chip bg-brand-50 text-brand-700">成绩 {e.student_grade}</span>}
+                    <span class="ml-auto flex items-center gap-2">
+                      <span class="text-slate-400">任务量</span><Stars value={e.workload} />
+                    </span>
+                  </div>
+                  {e.assessment && <p class="mt-1 text-xs text-slate-400">考核及任务：{e.assessment}</p>}
+                  <p class="mt-1 whitespace-pre-line text-sm text-slate-700">{e.comment}</p>
+                  {e.advice && (
+                    <p class="mt-1 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-sm text-emerald-800">
+                      <span class="font-medium">学习建议：</span>{e.advice}
+                    </p>
+                  )}
+                  <div class="mt-1"><ReportButton type="evaluations" id={e.id} /></div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </section>
+  </div>
+</Layout>
