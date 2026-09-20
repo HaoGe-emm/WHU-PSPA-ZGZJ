@@ -30,11 +30,6 @@ const twikooEnvId = env.twikoo.envId;
       </script>
     </>
   ) : (
-    <>
-      <div class="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-3 text-xs text-slate-500">
-        当前未配置 Twikoo（MongoDB），已自动切换为站内问答实现：下面的提问与回复功能可正常使用。
-      </div>
-      <slot />
-    </>
+    <slot />
   )
 }
