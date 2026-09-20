@@ -12,6 +12,7 @@ export const SITE = {
     { href: '/qa', label: '问答区' },
     { href: '/guide', label: '发展指导' },
     { href: '/tips', label: '生活服务' },
+    { href: '/me', label: '我的' },
   ],
   mobileTabs: [
     { href: '/', label: '首页', icon: 'home' },
