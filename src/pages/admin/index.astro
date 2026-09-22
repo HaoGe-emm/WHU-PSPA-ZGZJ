@@ -2,6 +2,7 @@
 import Layout from '../../layouts/Layout.astro';
 import { isAdmin } from '../../lib/auth';
 import { getStats, getReported, getResources, isDemo } from '../../lib/data';
+import { env, hasSupabase, hasR2 } from '../../lib/env';
 
 export const prerender = false;
 
@@ -16,6 +17,19 @@ const [stats, reported, resources] = denied
   : await Promise.all([getStats(), getReported(), getResources()]);
 
 const unverified = resources.filter((r) => !r.is_verified);
+
+// 系统配置自检（只显示“是否已设置”，不泄露任何密钥内容）
+const configChecks = [
+  { label: 'Supabase 数据库', ok: hasSupabase(), hint: hasSupabase() ? '' : '缺少 SUPABASE_URL 或 key' },
+  { label: 'Supabase 管理密钥', ok: Boolean(env.supabaseServiceKey), hint: env.supabaseServiceKey ? '' : '未设置 SUPABASE_SERVICE_ROLE_KEY，部分管理操作受限' },
+  { label: 'Cloudflare R2 文件存储', ok: hasR2(), hint: hasR2() ? '' : '缺少：' + [
+      env.r2.accessKeyId ? '' : 'R2_ACCESS_KEY_ID',
+      env.r2.secretAccessKey ? '' : 'R2_SECRET_ACCESS_KEY',
+      env.r2.endpoint ? '' : 'R2_ENDPOINT',
+    ].filter(Boolean).join('、') },
+  { label: 'R2 公开域名', ok: Boolean(env.r2.publicUrl), hint: env.r2.publicUrl ? '' : '未设置 R2_PUBLIC_URL，文件可能无法下载' },
+];
+const usingDefaultCreds = env.admin.username === 'admin' && env.admin.password === 'zhengguan2024';
 ---
 
 <Layout title="管理后台" module="home">
@@ -81,6 +95,26 @@ const unverified = resources.filter((r) => !r.is_verified);
               </li>
             ))}
           </ul>
+        </section>
+
+        <section class="card mb-6 p-4">
+          <h2 class="section-title mb-3">系统状态</h2>
+          <ul class="divide-y divide-slate-100 text-sm">
+            {configChecks.map((c) => (
+              <li class="flex flex-wrap items-center gap-2 py-2.5">
+                <span class={`chip ${c.ok ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-600'}`}>
+                  {c.ok ? '✓ 正常' : '✗ 未生效'}
+                </span>
+                <span class="font-medium text-slate-800">{c.label}</span>
+                {!c.ok && c.hint && <span class="text-xs text-rose-600">{c.hint}</span>}
+              </li>
+            ))}
+          </ul>
+          {usingDefaultCreds && (
+            <p class="mt-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              ⚠️ 当前管理员账号仍是默认口令 admin / zhengguan2024，任何人都能登录后台。请尽快在 Vercel 环境变量中设置 ADMIN_USERNAME / ADMIN_PASSWORD 并重新部署。
+            </p>
+          )}
         </section>
 
         <section class="card p-4">
