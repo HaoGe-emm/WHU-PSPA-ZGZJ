@@ -31,23 +31,6 @@ const isActive = (href: string) => path === href || (href !== '/' && path.starts
       }
     </nav>
 
-    <!-- 全局搜索（Pagefind + 服务端兜底） -->
-    <form action="/search" method="get" class="ml-auto hidden sm:block md:w-64">
-      <div class="relative">
-        <input
-          type="search"
-          name="q"
-          placeholder="搜索课程 / 老师 / 资源 / 经验"
-          class="input pl-8"
-          aria-label="站内搜索"
-        />
-        <svg class="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path>
-        </svg>
-      </div>
-    </form>
-
-    <a href="/resources/upload" class="btn-primary hidden shrink-0 px-3 py-1.5 text-xs sm:inline-flex">上传资料</a>
   </div>
 </header>
 
