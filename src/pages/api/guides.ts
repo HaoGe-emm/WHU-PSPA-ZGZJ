@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import { getSupabase } from '../../lib/supabase';
 import { getGuides } from '../../lib/data';
 import { createGuide } from '../../lib/guides';
+import { getAuthUserId } from '../../lib/supabase';
 
 export const prerender = false;
 
@@ -32,6 +33,7 @@ export const POST: APIRoute = async ({ request }) => {
     extract_code: (form.get('extract_code') as string) || undefined,
     links: parseLinks(form.get('links')),
     owner_token: (form.get('owner_token') as string) || undefined,
+    user_id: await getAuthUserId(request),
   });
   return json(result, result.ok ? 200 : 400);
 };

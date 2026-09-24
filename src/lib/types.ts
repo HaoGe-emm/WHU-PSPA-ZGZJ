@@ -49,6 +49,8 @@ export interface Evaluation {
   created_at: string;
   report_count: number;
   is_hidden: boolean;
+  user_id?: string | null; // 注册用户 id（登录后提交的内容绑定账号，跨设备可编辑）
+  user_id?: string | null; // 注册用户 id（登录后提交的内容绑定账号，跨设备可编辑）
   owner_token?: string; // 匿名编辑令牌（仅写入/校验时用，列表查询不返回前端）
   edited_at?: string | null;
   deleted_at?: string | null; // 软删除时间（本人或管理员删除，保留审计痕迹）
@@ -75,6 +77,7 @@ export interface Resource {
   report_count: number;
   is_hidden: boolean;
   created_at: string;
+  user_id?: string | null; // 注册用户 id（登录后提交的内容绑定账号，跨设备可编辑）
   owner_token?: string;
 }
 
@@ -93,6 +96,7 @@ export interface Tip {
   report_count: number;
   is_hidden: boolean;
   created_at: string;
+  user_id?: string | null; // 注册用户 id（登录后提交的内容绑定账号，跨设备可编辑）
   owner_token?: string;
 }
 
@@ -106,6 +110,7 @@ export interface Question {
   answers: Answer[];
   is_hidden: boolean;
   report_count: number;
+  user_id?: string | null; // 注册用户 id（登录后提交的内容绑定账号，跨设备可编辑）
   owner_token?: string;
 }export interface AnswerReply {
   id: string;
@@ -118,6 +123,7 @@ export interface Question {
   replies?: AnswerReply[]; // 该回复的子回复（递归）
   is_hidden: boolean;
   report_count: number;
+  user_id?: string | null; // 注册用户 id（登录后提交的内容绑定账号，跨设备可编辑）
   owner_token?: string;
 }
 
@@ -131,6 +137,7 @@ export interface Answer {
   replies?: AnswerReply[]; // 对该回答的回复
   is_hidden: boolean;
   report_count: number;
+  user_id?: string | null; // 注册用户 id（登录后提交的内容绑定账号，跨设备可编辑）
   owner_token?: string;
 }
 
@@ -198,5 +205,6 @@ export interface Guide {
   report_count: number;
   is_hidden: boolean;
   created_at: string;
+  user_id?: string | null; // 注册用户 id（登录后提交的内容绑定账号，跨设备可编辑）
   owner_token?: string;
 }

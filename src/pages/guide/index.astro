@@ -90,6 +90,7 @@ const guideLinks = (t: { file_url: string; extract_code?: string | null; links?:
               data-owner={JSON.stringify({
                 table: 'guides',
                 id: t.id,
+                user_id: t.user_id ?? null,
                 fields: {
                   category: t.category,
                   subcategory: t.subcategory ?? '',

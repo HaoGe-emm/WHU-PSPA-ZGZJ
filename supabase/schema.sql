@@ -57,6 +57,7 @@ create table if not exists public.evaluations (
   created_at     timestamptz default now(),
   report_count   int default 0,
   is_hidden      boolean default false,
+  user_id        uuid,              -- 注册用户 id：登录后提交的内容绑定账号，跨设备可编辑（匿名时为空）
   owner_token    varchar(64),       -- 匿名编辑令牌：提交时生成，本人凭此修改/删除（列表查询不返回）
   edited_at      timestamptz,       -- 最后一次本人/管理员修改时间
   deleted_at     timestamptz        -- 软删除时间（本人或管理员删除）
@@ -79,6 +80,7 @@ create table if not exists public.resources (
   report_count     int default 0,
   is_hidden        boolean default false,
   created_at       timestamptz default now(),
+  user_id          uuid,
   owner_token      varchar(64),
   edited_at        timestamptz,
   deleted_at       timestamptz
@@ -96,6 +98,7 @@ create table if not exists public.tips (
   report_count   int default 0,
   is_hidden      boolean default false,
   created_at     timestamptz default now(),
+  user_id        uuid,
   owner_token    varchar(64),
   edited_at      timestamptz,
   deleted_at     timestamptz
@@ -118,6 +121,7 @@ create table if not exists public.guides (
   report_count     int default 0,
   is_hidden        boolean default false,
   created_at       timestamptz default now(),
+  user_id          uuid,
   owner_token      varchar(64),
   edited_at        timestamptz,
   deleted_at       timestamptz
@@ -132,6 +136,7 @@ create table if not exists public.questions (
   author       varchar(50),
   email        varchar(120),
   created_at   timestamptz default now(),
+  user_id      uuid,
   is_hidden    boolean default false,
   report_count int default 0,
   owner_token  varchar(64),
@@ -145,6 +150,7 @@ create table if not exists public.answers (
   body         text not null,
   author       varchar(50),
   created_at   timestamptz default now(),
+  user_id      uuid,
   vote_count   int default 0,
   is_hidden    boolean default false,
   report_count int default 0,
@@ -161,6 +167,7 @@ create table if not exists public.answer_replies (
   body         text not null,
   author       varchar(50),
   created_at   timestamptz default now(),
+  user_id      uuid,
   vote_count   int default 0,
   is_hidden    boolean default false,
   report_count int default 0,
@@ -348,3 +355,12 @@ end $$;
 
 create policy p_insert_reports on public.reports for insert with check (true);
 create policy p_read_reports on public.reports for select using (true);
+
+-- ============ 可选注册：给内容表加 user_id（生产库增量升级用） ============
+alter table public.evaluations     add column if not exists user_id uuid;
+alter table public.resources       add column if not exists user_id uuid;
+alter table public.tips            add column if not exists user_id uuid;
+alter table public.guides          add column if not exists user_id uuid;
+alter table public.questions       add column if not exists user_id uuid;
+alter table public.answers         add column if not exists user_id uuid;
+alter table public.answer_replies  add column if not exists user_id uuid;

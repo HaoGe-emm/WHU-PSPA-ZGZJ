@@ -9,7 +9,7 @@
  *    因此他人无法从页面或接口里窃取别人的编辑凭证。
  */
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { getSupabase } from './supabase';
+import { getSupabase, getAuthUserId } from './supabase';
 import { isAdmin } from './auth';
 import { TIP_CATEGORIES, GUIDE_CATEGORIES, GUIDE_SUB_CATEGORIES } from './types';
 import { moderate } from './identity';
@@ -100,18 +100,23 @@ export async function authorize(
 
   if (admin) return { ok: true, asAdmin: true, demo: false };
 
-  if (!isValidToken(token)) {
-    return { ok: false, status: 401, error: '缺少编辑凭证：只有提交者本人（同一浏览器）或管理员可以修改' };
-  }
-  const { data, error } = await sb.from(table).select('id, owner_token').eq('id', id).maybeSingle();
+  // 登录账号归属：请求带上 JWT，服务端校验 user id 是否等于内容记录的 user_id
+  const userId = await getAuthUserId(request);
+
+  const { data, error } = await sb.from(table).select('id, owner_token, user_id').eq('id', id).maybeSingle();
   if (error) return { ok: false, status: 500, error: error.message };
   if (!data) return { ok: false, status: 404, error: '内容不存在或已被删除' };
 
-  const row = data as { id: string; owner_token: string | null };
-  if (!row.owner_token || !safeEqual(row.owner_token, token)) {
-    return { ok: false, status: 403, error: '这不是你提交的内容，只有本人或管理员可以修改' };
+  const row = data as { id: string; owner_token: string | null; user_id: string | null };
+  const tokenOk = isValidToken(token) && !!row.owner_token && safeEqual(row.owner_token, token);
+  const userOk = !!userId && !!row.user_id && row.user_id === userId;
+
+  if (tokenOk || userOk) return { ok: true, asAdmin: false, demo: false };
+
+  if (!userId && !isValidToken(token)) {
+    return { ok: false, status: 401, error: '缺少编辑凭证：只有提交者本人（同一浏览器或登录账号）或管理员可以修改' };
   }
-  return { ok: true, asAdmin: false, demo: false };
+  return { ok: false, status: 403, error: '这不是你提交的内容，只有本人或管理员可以修改' };
 }
 
 /* --------------------------- 字段清洗与校验 --------------------------- */

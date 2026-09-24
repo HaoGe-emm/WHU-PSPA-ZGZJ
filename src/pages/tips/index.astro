@@ -33,6 +33,7 @@ const tips = await getTips({ category: category || undefined });
           data-owner={JSON.stringify({
             table: 'tips',
             id: t.id,
+            user_id: t.user_id ?? null,
             fields: {
               title: t.title,
               category: t.category,

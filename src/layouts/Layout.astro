@@ -4,6 +4,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 import SiteFooter from '../components/SiteFooter.astro';
 import MobileTabBar from '../components/MobileTabBar.astro';
 import { SITE } from '../config';
+import { env } from '../lib/env';
 
 interface Props {
   title?: string;
@@ -33,7 +34,11 @@ const pageTitle = title ? `${title} · ${SITE.name}` : `${SITE.name} · ${SITE.t
     </main>
     <SiteFooter />
     <MobileTabBar />
-    <!-- 本人编辑 / 删除入口：持有本机令牌的内容会自动出现操作按钮 -->
+    <!-- 可选注册：把 Supabase 配置注入客户端（仅 URL + 公开 key，不含任何密钥） -->
+    <script define:vars={{ zgUrl: env.supabaseUrl, zgAnon: env.supabaseAnonKey }}>
+      window.__ZG_SUPABASE__ = { url: zgUrl, anonKey: zgAnon };
+    </script>
+    <!-- 本人编辑 / 删除入口：持有本机令牌（或登录账号归属）的内容会自动出现操作按钮 -->
     <script>
       import '../lib/owner-client';
     </script>

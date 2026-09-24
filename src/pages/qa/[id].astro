@@ -33,6 +33,7 @@ const answers = [
     data-owner={JSON.stringify({
       table: 'questions',
       id: q.id,
+      user_id: q.user_id ?? null,
       fields: { title: q.title, body: q.body ?? '', grade: q.grade ?? '不限', author: q.author ?? '' },
     })}
   >
@@ -57,6 +58,7 @@ const answers = [
             data-owner={JSON.stringify({
               table: 'answers',
               id: a.id,
+              user_id: a.user_id ?? null,
               fields: { body: a.body ?? '', author: a.author ?? '' },
             })}
           >

@@ -37,15 +37,15 @@ export interface ResourceView extends Resource {
  * 否则任何访客都能从接口里拿到别人的编辑凭证。
  */
 const EVAL_COLS =
-  'id, course_id, teacher_id, teacher_name, teacher_names, course_category, user_identity, student_grade, assessment, workload, comment, advice, is_anonymous, created_at, report_count, is_hidden';
+  'id, user_id, course_id, teacher_id, teacher_name, teacher_names, course_category, user_identity, student_grade, assessment, workload, comment, advice, is_anonymous, created_at, report_count, is_hidden';
 const RESOURCE_COLS =
-  'id, course_id, title, type, file_url, extract_code, links, file_size, uploader_name, uploader_contact, description, is_verified, report_count, is_hidden, created_at';
-const TIP_COLS = 'id, category, title, content, location, user_submitted, vote_count, report_count, is_hidden, created_at';
+  'id, user_id, course_id, title, type, file_url, extract_code, links, file_size, uploader_name, uploader_contact, description, is_verified, report_count, is_hidden, created_at';
+const TIP_COLS = 'id, user_id, category, title, content, location, user_submitted, vote_count, report_count, is_hidden, created_at';
 const GUIDE_COLS =
-  'id, category, subcategory, title, description, file_url, extract_code, links, file_size, uploader_name, uploader_contact, vote_count, report_count, is_hidden, created_at';
-const QUESTION_COLS = 'id, title, body, grade, author, created_at, is_hidden, report_count';
-const ANSWER_COLS = 'id, question_id, body, author, created_at, vote_count, is_hidden, report_count';
-const REPLY_COLS = 'id, answer_id, parent_id, body, author, created_at, vote_count, is_hidden, report_count';
+  'id, user_id, category, subcategory, title, description, file_url, extract_code, links, file_size, uploader_name, uploader_contact, vote_count, report_count, is_hidden, created_at';
+const QUESTION_COLS = 'id, user_id, title, body, grade, author, created_at, is_hidden, report_count';
+const ANSWER_COLS = 'id, user_id, question_id, body, author, created_at, vote_count, is_hidden, report_count';
+const REPLY_COLS = 'id, user_id, answer_id, parent_id, body, author, created_at, vote_count, is_hidden, report_count';
 
 const notHidden = (r: { is_hidden?: boolean }) => !r.is_hidden;
 

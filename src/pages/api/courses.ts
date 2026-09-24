@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { randomBytes } from 'node:crypto';
-import { getSupabase } from '../../lib/supabase';
+import { getSupabase, getAuthUserId } from '../../lib/supabase';
 import { getCourses, isDemo } from '../../lib/data';
 import { createEvaluation } from '../../lib/evaluations';
 import { newId } from '../../lib/identity';
@@ -74,6 +74,7 @@ export const POST: APIRoute = async ({ request }) => {
     comment: String(body.comment ?? '').trim(),
     advice: String(body.advice ?? '').trim(),
     owner_token: String(body.owner_token ?? '') || null,
+    user_id: await getAuthUserId(request),
   });
   if (!result.ok) return json(result, 400);
 

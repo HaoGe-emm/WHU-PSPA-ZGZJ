@@ -80,6 +80,7 @@ const qs = (params: Record<string, string>) => {
           data-owner={JSON.stringify({
             table: 'questions',
             id: q.id,
+            user_id: q.user_id ?? null,
             fields: { title: q.title, body: q.body ?? '', grade: q.grade ?? '不限', author: q.author ?? '' },
           })}
         >

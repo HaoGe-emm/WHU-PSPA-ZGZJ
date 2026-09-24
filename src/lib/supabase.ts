@@ -21,3 +21,26 @@ export function getAnonSupabase(): SupabaseClient | null {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 }
+
+/**
+ * 用 Supabase 校验一个用户的 JWT（access_token），返回其 user id；无效则返回 null。
+ * 服务端用它来判断「这条内容是不是这个登录用户发的」。
+ */
+export async function getUserIdFromJwt(jwt: string): Promise<string | null> {
+  if (!jwt || !hasSupabase()) return null;
+  try {
+    const anon = getAnonSupabase();
+    if (!anon) return null;
+    const { data } = await anon.auth.getUser(jwt);
+    return data?.user?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** 从请求头 Authorization: Bearer <jwt> 里解析出用户 id；未登录返回 null */
+export async function getAuthUserId(request: Request): Promise<string | null> {
+  const header = request.headers.get('authorization') ?? '';
+  if (!header.startsWith('Bearer ')) return null;
+  return getUserIdFromJwt(header.slice(7));
+}

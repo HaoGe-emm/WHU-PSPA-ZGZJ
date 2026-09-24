@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { getEvaluations, isDemo } from '../../lib/data';
 import { createEvaluation } from '../../lib/evaluations';
+import { getAuthUserId } from '../../lib/supabase';
 
 export const prerender = false;
 
@@ -33,6 +34,7 @@ export const POST: APIRoute = async ({ request }) => {
     comment: String(body.comment ?? '').trim(),
     advice: String(body.advice ?? '').trim(),
     owner_token: String(body.owner_token ?? '') || null,
+    user_id: await getAuthUserId(request),
   });
   return json(result, result.ok ? 200 : 400);
 };

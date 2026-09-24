@@ -19,6 +19,7 @@ export interface CreateEvaluationInput {
   comment: string;
   advice?: string;
   owner_token?: string | null;
+  user_id?: string | null;
 }
 
 export interface CreateEvaluationResult {
@@ -79,6 +80,7 @@ export async function createEvaluation(input: CreateEvaluationInput): Promise<Cr
     created_at: new Date().toISOString(),
     report_count: 0,
     is_hidden: false,
+    user_id: input.user_id ?? null,
     owner_token: ownerToken,
   };
 

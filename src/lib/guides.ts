@@ -32,6 +32,7 @@ export interface CreateGuideInput {
   extract_code?: string;
   links?: { url: string; code?: string }[]; // 多对网盘链接+提取码（按顺序一一对应）
   owner_token?: string; // 匿名编辑令牌（浏览器生成，本人凭此修改/删除）
+  user_id?: string | null; // 注册用户 id（登录后提交的内容绑定账号）
 }
 
 export interface CreateGuideResult {
@@ -137,6 +138,7 @@ export async function createGuide(input: CreateGuideInput): Promise<CreateGuideR
     report_count: 0,
     is_hidden: false,
     created_at: new Date().toISOString(),
+    user_id: input.user_id ?? null,
     owner_token: isValidToken(input.owner_token) ? input.owner_token : null,
   };
 

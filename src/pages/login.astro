@@ -1,0 +1,124 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout title="登录 / 注册" module="home">
+  <div class="mx-auto max-w-md">
+    <div class="card p-6">
+      <h1 class="text-xl font-bold text-slate-900">登录 / 注册账号</h1>
+      <p class="muted mt-1 text-sm">
+        注册后可跨设备管理你发布的内容。不注册也能照常匿名使用。
+      </p>
+
+      <!-- 已登录状态 -->
+      <div id="logged-in" class="hidden mt-4 space-y-3">
+        <div class="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+          已登录：<span id="login-email" class="font-semibold"></span>
+        </div>
+        <p class="muted text-xs">
+          登录状态下，你在任何设备发布的内容，都可以在任意设备登录同一账号后编辑 / 删除。
+        </p>
+        <button id="logout-btn" class="btn-ghost w-full">退出登录</button>
+      </div>
+
+      <!-- 未登录状态 -->
+      <form id="auth-form" class="mt-4 space-y-3">
+        <div>
+          <label class="label" for="email">邮箱</label>
+          <input id="email" type="email" name="email" class="input" placeholder="you@example.com" autocomplete="email" required />
+        </div>
+        <div>
+          <label class="label" for="password">密码</label>
+          <input id="password" type="password" name="password" class="input" placeholder="至少 6 位" autocomplete="current-password" minlength="6" required />
+        </div>
+        <p id="auth-msg" class="text-sm text-rose-600"></p>
+        <div class="flex gap-2">
+          <button type="button" id="login-btn" class="btn-primary flex-1">登录</button>
+          <button type="button" id="signup-btn" class="btn-ghost flex-1">注册</button>
+        </div>
+      </form>
+
+      <div class="mt-5 border-t border-slate-100 pt-4 text-xs text-slate-500">
+        <p class="font-medium text-slate-600">说明</p>
+        <ul class="mt-1 list-inside list-disc space-y-1">
+          <li>不注册 = 匿名使用，内容归属本机浏览器（换设备看不到「编辑/删除」）。</li>
+          <li>注册登录 = 内容绑定账号，跨设备、跨浏览器都可编辑/删除。</li>
+          <li>本站仍保持匿名展示：账号仅用于认领自己发布的内容，不公开展示邮箱。</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</Layout>
+
+<script>
+  import { getCurrentUser, signIn, signUp, signOut } from '../lib/auth-client';
+
+  const loggedIn = document.getElementById('logged-in')!;
+  const authForm = document.getElementById('auth-form')! as HTMLFormElement;
+  const emailEl = document.getElementById('email')! as HTMLInputElement;
+  const pwdEl = document.getElementById('password')! as HTMLInputElement;
+  const msg = document.getElementById('auth-msg')!;
+  const loginEmail = document.getElementById('login-email')!;
+
+  async function refresh() {
+    const user = await getCurrentUser();
+    if (user) {
+      loggedIn.classList.remove('hidden');
+      authForm.classList.add('hidden');
+      loginEmail.textContent = user.email ?? '（未填写邮箱）';
+    } else {
+      loggedIn.classList.add('hidden');
+      authForm.classList.remove('hidden');
+    }
+  }
+
+  function busy(on: boolean) {
+    (document.getElementById('login-btn')! as HTMLButtonElement).disabled = on;
+    (document.getElementById('signup-btn')! as HTMLButtonElement).disabled = on;
+  }
+
+  document.getElementById('login-btn')!.addEventListener('click', async () => {
+    const email = emailEl.value.trim();
+    const pwd = pwdEl.value;
+    if (!email || pwd.length < 6) {
+      msg.textContent = '请填写邮箱和至少 6 位密码';
+      return;
+    }
+    busy(true);
+    msg.textContent = '';
+    const r = await signIn(email, pwd);
+    busy(false);
+    if (!r.ok) {
+      msg.textContent = r.error || '登录失败';
+      return;
+    }
+    await refresh();
+  });
+
+  document.getElementById('signup-btn')!.addEventListener('click', async () => {
+    const email = emailEl.value.trim();
+    const pwd = pwdEl.value;
+    if (!email || pwd.length < 6) {
+      msg.textContent = '请填写邮箱和至少 6 位密码';
+      return;
+    }
+    busy(true);
+    msg.textContent = '';
+    const r = await signUp(email, pwd);
+    busy(false);
+    if (!r.ok) {
+      msg.textContent = r.error || '注册失败';
+      return;
+    }
+    msg.textContent = '注册成功，已自动登录 ✓';
+    msg.className = 'text-sm text-emerald-600';
+    await refresh();
+  });
+
+  document.getElementById('logout-btn')!.addEventListener('click', async () => {
+    await signOut();
+    location.reload();
+  });
+
+  refresh();
+</script>

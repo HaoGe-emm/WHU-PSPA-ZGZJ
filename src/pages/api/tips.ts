@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { getSupabase } from '../../lib/supabase';
+import { getSupabase, getAuthUserId } from '../../lib/supabase';
 import { getTips } from '../../lib/data';
 import { moderate, newId } from '../../lib/identity';
 import { isValidToken, withoutToken } from '../../lib/owner';
@@ -37,6 +37,7 @@ export const POST: APIRoute = async ({ request }) => {
     report_count: 0,
     is_hidden: false,
     created_at: new Date().toISOString(),
+    user_id: await getAuthUserId(request),
     owner_token: isValidToken(body.owner_token) ? body.owner_token : null,
   };
 

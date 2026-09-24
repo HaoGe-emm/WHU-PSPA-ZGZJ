@@ -96,6 +96,7 @@ const courseGroups = groupEvaluationsByCourse(evaluations, courses);
                     data-owner={JSON.stringify({
                       table: 'evaluations',
                       id: e.id,
+                      user_id: e.user_id ?? null,
                       course_id: e.course_id,
                       fields: {
                         comment: e.comment,

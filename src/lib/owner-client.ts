@@ -12,6 +12,7 @@
  */
 
 import { TIP_CATEGORIES, GUIDE_CATEGORIES, GUIDE_SUB_CATEGORIES } from './types';
+import { getCurrentUser, getSessionToken } from './auth-client';
 
 export type OwnerTable = 'evaluations' | 'resources' | 'tips' | 'guides' | 'questions' | 'answers';
 
@@ -202,10 +203,13 @@ async function callMine(
 ): Promise<MineResult> {
   const body: Record<string, unknown> = { table, id, token: getOwnerToken(table, id) ?? undefined };
   if (patch) body.patch = patch;
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const token = await getSessionToken().catch(() => null);
+  if (token) headers['Authorization'] = `Bearer ${token}`;
   const res = await fetch('/api/mine', {
     method,
     credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify(body),
   });
   const text = await res.text();
@@ -250,6 +254,7 @@ interface OwnerInfo {
   id: string;
   fields?: Record<string, unknown>;
   course_id?: string;
+  user_id?: string | null;
 }
 
 let modalEl: HTMLDivElement | null = null;
@@ -404,11 +409,18 @@ function openEditor(info: OwnerInfo, schema: OwnerField[], isAdmin: boolean, onD
 }
 
 /**
- * 扫描页面上的 [data-owner] 元素：本机持有令牌（或管理员模式）时注入编辑 / 删除按钮。
+ * 扫描页面上的 [data-owner] 元素：本机持有令牌（或登录账号归属、或管理员模式）时注入编辑 / 删除按钮。
  * 在页面脚本里调用一次即可；动态插入的节点可再次调用。
  */
 export function initOwnerUI(root: ParentNode = document): void {
+  void applyOwnerUI(root);
+}
+
+async function applyOwnerUI(root: ParentNode): Promise<void> {
   const admin = isAdminMode();
+  const uid = await getCurrentUser()
+    .then((u) => u?.id ?? null)
+    .catch(() => null);
   const nodes = Array.from(root.querySelectorAll<HTMLElement>('[data-owner]'));
   for (const el of nodes) {
     let info: OwnerInfo;
@@ -419,7 +431,8 @@ export function initOwnerUI(root: ParentNode = document): void {
     }
     const { table, id } = info;
     if (!table || !id || !(table in EDIT_SCHEMA)) continue;
-    const owned = Boolean(getOwnerToken(table, id));
+    const owned =
+      Boolean(getOwnerToken(table, id)) || (uid != null && info.user_id != null && info.user_id === uid);
     if (!owned && !admin) continue;
     if (el.querySelector(':scope > .zg-owner-bar')) continue;
 

@@ -9,6 +9,15 @@ export const prerender = false;
   <h1 class="text-xl font-bold text-slate-900">我的</h1>
   <p class="muted mb-4">本站无需注册登录。你在这台设备提交的内容会记录在这里，可随时编辑或删除；换设备或清除浏览器数据后将无法再操作（内容仍然保留）。</p>
 
+  <section class="card mb-4 p-4">
+    <div class="flex flex-wrap items-center gap-3">
+      <h2 class="section-title">账号</h2>
+      <span id="account-status" class="chip bg-slate-100 text-slate-600">加载中…</span>
+      <a href="/login" class="btn-ghost ml-auto px-3 py-1 text-xs">登录 / 注册</a>
+    </div>
+    <p id="account-hint" class="muted mt-2 text-sm"></p>
+  </section>
+
   <div class="grid gap-4 sm:grid-cols-2">
     <section class="card p-4">
       <h2 class="section-title mb-2">我提交的评价</h2>
@@ -199,5 +208,24 @@ export const prerender = false;
       keys.forEach((k) => localStorage.removeItem(k));
       location.reload();
     });
+  </script>
+
+  <script>
+    import { getCurrentUser } from '../lib/auth-client';
+    (async () => {
+      const statusEl = document.getElementById('account-status');
+      const hintEl = document.getElementById('account-hint');
+      if (!statusEl || !hintEl) return;
+      const user = await getCurrentUser().catch(() => null);
+      if (user) {
+        statusEl.textContent = '已登录：' + (user.email ?? '（未填写邮箱）');
+        statusEl.className = 'chip bg-emerald-50 text-emerald-700';
+        hintEl.textContent = '你登录后发布的内容绑定到账号，在任意设备登录同一账号都能编辑 / 删除。';
+      } else {
+        statusEl.textContent = '未登录';
+        statusEl.className = 'chip bg-slate-100 text-slate-600';
+        hintEl.textContent = '匿名使用：内容归属本机浏览器，换设备看不到编辑 / 删除入口。想跨设备管理，点右上「登录 / 注册」。';
+      }
+    })();
   </script>
 </Layout>
